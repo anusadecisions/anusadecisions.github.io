@@ -1,0 +1,11 @@
+export default {
+  "id": "7.1",
+  "title": "ANUSA condemns arrests at Queensland Student Strike for Palestine",
+  "preamble": "We condemn the arrest of two activists, and charging of Liam Parry, at the Student Strike for Palestine in Queensland on Wednesday March 11. One person was arrested for saying the phrase “from the river to the sea” in a speech, and the other person was arrested for wearing a singlet with the phrase, though later released without charge. This comes after the state Liberal government introduced sweeping new hate speech reforms that could see Queenslanders face up to two years’ imprisonment for using the phrase.\n\nThese laws represent a clear attempt to silence opposition to Israel’s genocide in Gaza and the occupation of the Palestinian Territories. Arresting someone for the words written on their clothing raises significant constitutional and civil liberties concerns about freedom of speech and political expression in this country.\n\nCriminalising this slogan is an attempt to intimidate the growing solidarity movement with Palestine and to silence criticism of the Israeli state at a time when its war on Gaza has provoked outrage across the globe.\n\nWe call for these new laws to be repealed immediately. Students must be able to organise, protest and speak out on political issues without fear of arrest.\n\nWe encourage individuals to sign onto the Palestine Action Group open letter, available [here](https://docs.google.com/forms/d/e/1FAIpQLSdGz0voMQM2bozryw5qnQrIAUuKaOjaiCUEi-DVLJ2W6HjJYQ/viewform).",
+  "fullText": "1. The ANUSA SRC recommends the President sign onto the open letter by Palestine Action Group demanding that the charges against the two activists be dropped, on behalf of ANUSA.\n2. ANUSA SRC condemns the Queensland government’s new hate speech laws as a draconian attack on free speech and political expression.\n3. ANUSA SRC calls on the Queensland government to repeal the new hate speech laws immediately.\n4. ANUSA SRC reaffirms that pro-Palestine speech, including phrases calling for equal rights for Palestinians, is not antisemitic.",
+  "mover": "Tamsyn Smith",
+  "seconder": "Josh",
+  "minutesPage": 17,
+  "type": "Motion",
+  "status": "Passed"
+};

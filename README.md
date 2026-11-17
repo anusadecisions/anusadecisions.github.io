@@ -40,7 +40,7 @@ src/routes.js                  hash URL helpers shared by the views
 src/views/detail.js            single decision
 src/views/meeting.js           meeting summary
 data/decisions/<year>/<date>/  one file per motion, plus _meeting.js
-tools/minutes-converter.html   minutes -> data files (open directly in a browser)
+tools/minutes-converter.html   minutes -> data files (standalone page, published as it is)
 tools/check-data.mjs           `npm run check`
 assets/anusa-logo.png          ANUSA wordmark, inlined at build time
 ```
@@ -123,8 +123,11 @@ diverge from the minutes it links to.
 
 ## Adding a meeting
 
-1. Open `tools/minutes-converter.html` directly in a browser (no build step)
-   and drop in the minutes PDF. Keep the `.docx` to hand if there is one: the
+1. Open the converter and drop in the minutes PDF. It is published at
+   <https://anusadecisions.github.io/tools/minutes-converter.html>, or open
+   `tools/minutes-converter.html` directly in a browser (no build step). The
+   PDF is read in the browser and is not uploaded anywhere. A saved draft
+   belongs to the address it was started at, so pick one and stay with it. Keep the `.docx` to hand if there is one: the
    PDF can lack hyperlinks the document had.
 2. **Answer every question.** The converter turns anything it can't settle into
    a question on the motion's card: a missing outcome, an amendment to apply,
@@ -187,6 +190,12 @@ repo's Pages settings, Source must be set to **GitHub Actions**, not a branch.
 
 The build inlines everything into a single `dist/index.html`, including the
 logo, so the page has no external dependencies beyond Google Fonts.
+
+The build also copies the converter, unchanged, to
+`dist/tools/minutes-converter.html` (`vite.config.js`). The register does not
+link to it and it carries a `noindex` tag, but anyone with the address can open
+it. CI does not run the converter test (it needs the minutes PDFs), so run
+`npm run test:converter` before pushing a converter change.
 
 ## Routing
 

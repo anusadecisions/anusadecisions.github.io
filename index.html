@@ -76,19 +76,31 @@
       border-radius: 6px;
       background: #fafafa;
       color: #333;
-      outline: none;
     }
     .search-wrap { flex: 1; position: relative; display: flex; align-items: center; }
     .search-wrap input { flex: 1; padding-right: 2rem; }
     .search-clear {
       position: absolute; right: .5rem;
       background: none; border: none; cursor: pointer;
-      color: #aaa; font-size: 1.1rem; line-height: 1;
+      color: #6b6b6b; font-size: 1.1rem; line-height: 1;
       padding: 0; display: none;
     }
-    .search-clear:hover { color: #555; }
+    .search-clear:hover { color: #333; }
     .search-wrap.has-value .search-clear { display: block; }
     .filters input:focus { border-color: #1a2e6e; background: #fff }
+
+    /* ── Keyboard focus ── */
+    a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible {
+      outline: 2px solid #1a2e6e;
+      outline-offset: 2px;
+    }
+    .site-header a:focus-visible { outline-color: #fff; }
+    /* Rows sit flush in scrolling panels, so draw the ring inside them. */
+    .meeting-heading:focus-visible, .decision-row:focus-visible, .meeting-motion-row:focus-visible {
+      outline-offset: -2px;
+    }
+    /* The title only takes focus when a view is opened from inside another. */
+    .detail-title:focus { outline: none; }
 
     /* ── Split layout ── */
     .workspace {
@@ -117,6 +129,7 @@
       font-size: .82rem;
       font-weight: 700;
       color: #444;
+      text-decoration: none;
       text-transform: uppercase;
       letter-spacing: .06em;
       cursor: pointer;
@@ -139,6 +152,8 @@
       display: flex;
       align-items: flex-start;
       gap: .75rem;
+      color: inherit;
+      text-decoration: none;
     }
     .decision-row:hover { background: #F4F7FE }
     .decision-row { border-left: 3px solid transparent }
@@ -146,7 +161,7 @@
 
     .row-id {
       font-size: .7rem;
-      color: #999;
+      color: #6b6b6b;
       font-weight: 600;
       white-space: nowrap;
       padding-top: 2px;
@@ -154,6 +169,7 @@
     }
     .row-body { flex: 1; min-width: 0 }
     .row-title {
+      display: block;
       font-size: .9rem;
       font-weight: 600;
       color: #1a2e6e;
@@ -217,8 +233,21 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      color: #aaa;
+      color: #6b6b6b;
       font-size: 1rem;
+      text-align: center;
+      padding: 0 1rem;
+    }
+    /* A dead link's notice. The detail panel carries it on desktop; on mobile
+       that panel is hidden while nothing is open, so the list shows it. */
+    .route-missing {
+      display: none;
+      padding: .9rem 1rem;
+      font-size: .875rem;
+      line-height: 1.5;
+      color: #6b5600;
+      background: #fff8e6;
+      border-bottom: 1px solid #e8d96a;
     }
 
     .detail-content { max-width: 720px }
@@ -228,7 +257,7 @@
     }
     .detail-id {
       font-size: .8rem;
-      color: #888;
+      color: #6b6b6b;
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: .05em;
@@ -260,7 +289,7 @@
       font-size: .7rem;
       text-transform: uppercase;
       letter-spacing: .05em;
-      color: #999;
+      color: #6b6b6b;
       font-weight: 600;
       margin-bottom: .15rem;
     }
@@ -277,7 +306,7 @@
       font-size: .75rem;
       text-transform: uppercase;
       letter-spacing: .06em;
-      color: #999;
+      color: #6b6b6b;
       font-weight: 700;
       margin-bottom: .75rem;
     }
@@ -387,6 +416,7 @@
       cursor: pointer;
       padding: 0;
       text-align: left;
+      text-decoration: none;
     }
     .meeting-info-link:hover { text-decoration: underline; }
 
@@ -413,7 +443,7 @@
     .no-results {
       padding: 2rem 1rem;
       text-align: center;
-      color: #aaa;
+      color: #6b6b6b;
       font-size: .9rem;
     }
 
@@ -449,10 +479,14 @@
       border-radius: 6px;
       cursor: pointer;
       transition: background .1s;
+      color: inherit;
+      text-decoration: none;
     }
+    .meeting-motion-title { flex: 1; font-size: .875rem; color: #333; line-height: 1.4; }
     .meeting-motion-row:last-child { border-bottom: none; }
     .meeting-motion-row:hover { background: #F4F7FE; }
-    .meeting-motion-row:hover .meeting-motion-arrow { opacity: 1; }
+    .meeting-motion-row:hover .meeting-motion-arrow,
+    .meeting-motion-row:focus-visible .meeting-motion-arrow { opacity: 1; }
     .meeting-motion-arrow { font-size: .8rem; color: #1a2e6e; opacity: 0; transition: opacity .1s; margin-left: auto; flex-shrink: 0; }
 
     /* ── Mobile layout ── */
@@ -486,6 +520,8 @@
       }
 
       /* Hide/show panels via JS-toggled classes */
+      .route-missing { display: block }
+
       .list-panel.mobile-hidden  { display: none }
       .detail-panel.mobile-hidden { display: none }
 
@@ -515,19 +551,19 @@
 
   <div class="filters" id="filtersBar">
     <div class="search-wrap">
-      <input type="text" id="searchInput" placeholder="Search passed motions…">
+      <input type="text" id="searchInput" placeholder="Search passed motions…" aria-label="Search passed motions" autocomplete="off">
       <button id="searchClear" class="search-clear" aria-label="Clear search">×</button>
     </div>
   </div>
 
   <div class="workspace">
-    <div class="list-panel" id="listPanel"></div>
-    <div class="detail-panel mobile-hidden" id="detailPanel">
+    <nav class="list-panel" id="listPanel" aria-label="Passed motions by meeting"></nav>
+    <main class="detail-panel mobile-hidden" id="detailPanel">
       <button class="back-btn" id="backBtn">← All decisions</button>
       <div id="detailBody">
         <div class="detail-empty">Select a meeting or decision to view details.</div>
       </div>
-    </div>
+    </main>
   </div>
 
 

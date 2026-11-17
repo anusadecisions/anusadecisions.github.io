@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
 
+# One deployment at a time. A newer push waits for the one in flight rather
+# than cancelling it, so Pages is never left half-published.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -18,9 +24,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
       - run: npm ci
+      # Stop before publishing if the data breaks a README convention.
+      - run: npm run check
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:

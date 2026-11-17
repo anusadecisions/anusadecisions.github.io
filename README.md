@@ -25,20 +25,23 @@ page it came from, and the site says so in its disclaimer.
 npm install
 npm run dev      # local dev server
 npm run build    # production build -> dist/
+npm run check    # lint data/ against the conventions below
 ```
 
-Node 20+ (CI pins 20). `dist/` is generated and not tracked.
+Node 22.12+ (CI pins 24). `dist/` is generated and not tracked.
 
 ## Layout
 
 ```
 index.html                     page shell, all CSS
 src/main.js                    routing, list rendering, search
-src/data.js                    loads data/ via import.meta.glob
+src/data.js                    loads data/ via import.meta.glob; escaping
+src/routes.js                  hash URL helpers shared by the views
 src/views/detail.js            single decision
 src/views/meeting.js           meeting summary
 data/decisions/<year>/<date>/  one file per motion, plus _meeting.js
 tools/minutes-converter.html   minutes -> data files (open directly in a browser)
+tools/check-data.mjs           `npm run check`
 assets/anusa-logo.png          ANUSA wordmark, inlined at build time
 ```
 
@@ -156,6 +159,12 @@ lacks, full names the minutes never give). Watch the total, and read the diffs.
 
 ## Verifying
 
+Run `npm run check` first. It catches the structural mistakes: a file that
+doesn't load, an id that doesn't match its file name, a status other than
+Passed, list indentation that isn't in steps of four, a one-member bloc, an
+empty `minutesUrl`. CI runs it too and will not deploy while it reports errors.
+It can't tell whether the text is right, so the rest is still by hand.
+
 Worth doing before anything goes public:
 
 - every motion's text matches the minutes, paragraph for paragraph;
@@ -166,8 +175,9 @@ Worth doing before anything goes public:
 
 ## Deployment
 
-Push to `main`. GitHub Actions builds and publishes to Pages
-(`.github/workflows/deploy.yml`). Pages serves with `cache-control: max-age=600`,
+Push to `main`. GitHub Actions runs `npm run check`, builds, and publishes to
+Pages (`.github/workflows/deploy.yml`). A failed check stops the deploy and the
+live site stays as it was. Pages serves with `cache-control: max-age=600`,
 so a change can take ten minutes to appear — hard-refresh before concluding
 something is broken.
 

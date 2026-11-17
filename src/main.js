@@ -1,6 +1,7 @@
-import { allGroups, meetingMeta, badge } from './data.js';
+import { allGroups, meetingMeta, badge, esc } from './data.js';
 import { renderDetail }  from './views/detail.js';
 import { renderMeeting } from './views/meeting.js';
+import { meetingHash, decisionHash, isPlainClick, safeDecode } from './routes.js';
 
 // ── DOM refs ──────────────────────────────────────────────────────────────────
 const listPanel    = document.getElementById('listPanel');
@@ -28,8 +29,19 @@ const isMobile    = () => window.innerWidth <= 640;
 function hashFor(view) {
   if (!view) return '#/';
   return view.type === 'meeting'
-    ? `#/m/${view.meetingDate}`
-    : `#/d/${view.meetingDate}/${encodeURIComponent(view.decision.id)}`;
+    ? meetingHash(view.meetingDate)
+    : decisionHash(view.meetingDate, view.decision.id);
+}
+
+// List rows are real links, so they can be focused, copied and opened in a
+// new tab.
+function linkTo(el, view) {
+  el.href = hashFor(view);
+  el.addEventListener('click', (e) => {
+    if (!isPlainClick(e)) return;
+    e.preventDefault();
+    navigateTo(view);
+  });
 }
 
 // Views hold a live decision object; history.state must stay serialisable.
@@ -51,19 +63,33 @@ function hydrate(entry) {
 // A shared or refreshed URL has no history.state, so rebuild a stack from it.
 function stackFromHash(hash) {
   const m = /^#\/m\/([^/]+)\/?$/.exec(hash);
-  if (m) return [{ type: 'meeting', meetingDate: decodeURIComponent(m[1]) }];
+  if (m) return [{ type: 'meeting', meetingDate: safeDecode(m[1]) }];
   const d = /^#\/d\/([^/]+)\/([^/]+)\/?$/.exec(hash);
-  if (d) return [{ type: 'decision', meetingDate: decodeURIComponent(d[1]), id: decodeURIComponent(d[2]) }];
+  if (d) return [{ type: 'decision', meetingDate: safeDecode(d[1]), id: safeDecode(d[2]) }];
   return [];
 }
 
+const EMPTY_MESSAGE = 'Select a meeting or decision to view details.';
+const MISSING_MESSAGE = 'Nothing in the register matches this link. It may have been mistyped, or the entry may have been renumbered.';
+
+// Set when the URL asked for something the register doesn't hold, so the
+// reader is told rather than left looking at an ordinary empty page.
+let routeMissing = false;
+
 function applyStack(entries) {
   navStack = entries.map(hydrate).filter(Boolean);
+  // Anything other than the home route that hydrates to nothing is a dead link.
+  routeMissing = !navStack.length && !/^#?\/?$/.test(location.hash);
   const view = currentView();
   if (view) {
     _paint(view);
   } else {
-    detailBody.innerHTML = '<div class="detail-empty">Select a decision to view details.</div>';
+    detailBody.innerHTML = '';
+    const empty = document.createElement('div');
+    empty.className = 'detail-empty';
+    if (routeMissing) empty.setAttribute('role', 'status');
+    empty.textContent = routeMissing ? MISSING_MESSAGE : EMPTY_MESSAGE;
+    detailBody.appendChild(empty);
   }
   renderList();
   syncPanels();
@@ -151,8 +177,13 @@ function _paint(view) {
       decisions: group?.decisions || [],
     });
   }
+  // Links inside the detail view (bloc siblings, a meeting's motions) replace
+  // the view they sit in; carry focus to the new view's title so keyboard and
+  // screen-reader users land on what they just opened.
+  const hadFocus = detailBody.contains(document.activeElement);
   detailBody.innerHTML = '';
   detailBody.appendChild(node);
+  if (hadFocus) node.querySelector('.detail-title')?.focus({ preventScroll: true });
 }
 
 // ── List rendering ────────────────────────────────────────────────────────────
@@ -185,7 +216,16 @@ function activeKeyFor(view) {
 }
 
 function renderList() {
+  // The list is rebuilt wholesale, which would drop keyboard focus back to the
+  // top of the page after every selection. Note it here and restore it below.
+  const hadFocus = listPanel.contains(document.activeElement);
   listPanel.innerHTML = '';
+  if (routeMissing) {
+    const notice = document.createElement('div');
+    notice.className = 'route-missing';
+    notice.textContent = MISSING_MESSAGE;
+    listPanel.appendChild(notice);
+  }
   const groups = allGroups();
   const active = activeKeyFor(currentView());
   const tokens = getSearchTokens();
@@ -203,31 +243,37 @@ function renderList() {
     const meta       = meetingMeta[meeting];
     const meetingKey = 'm/' + meeting;
 
-    const heading = document.createElement('div');
+    const heading = document.createElement('a');
     heading.className = 'meeting-heading' + (active === meetingKey ? ' active' : '');
-    heading.innerHTML = `<span class="meeting-heading-name">${meta ? meta.name : meeting}</span><span class="meeting-heading-arrow">›</span>`;
-    heading.addEventListener('click', () => navigateTo({ type: 'meeting', meetingDate: meeting }));
+    if (active === meetingKey) heading.setAttribute('aria-current', 'page');
+    heading.innerHTML = `<span class="meeting-heading-name">${esc(meta ? meta.name : meeting)}</span><span class="meeting-heading-arrow" aria-hidden="true">›</span>`;
+    linkTo(heading, { type: 'meeting', meetingDate: meeting });
     listPanel.appendChild(heading);
 
     for (const d of filtered) {
       const key = 'd/' + meeting + '/' + d.id;
-      const row = document.createElement('div');
+      const row = document.createElement('a');
       row.className = 'decision-row' + (key === active ? ' active' : '');
+      if (key === active) row.setAttribute('aria-current', 'page');
       row.innerHTML = `
-        <div class="row-id">${d.id}</div>
-        <div class="row-body">
-          <div class="row-title">${d.title}</div>
-          ${d.bloc ? `<div class="row-meta">${badge('En bloc', 'badge-bloc')}</div>` : ''}
-        </div>`;
-      row.addEventListener('click', () =>
-        navigateTo({ type: 'decision', meetingDate: meeting, decision: d }));
+        <span class="row-id">${esc(d.id)}</span>
+        <span class="row-body">
+          <span class="row-title">${esc(d.title)}</span>
+          ${d.bloc ? `<span class="row-meta">${badge('En bloc', 'badge-bloc')}</span>` : ''}
+        </span>`;
+      linkTo(row, { type: 'decision', meetingDate: meeting, decision: d });
       listPanel.appendChild(row);
     }
   }
 
   if (!anyResults) {
-    listPanel.innerHTML = '<div class="no-results">No decisions match your search.</div>';
+    const none = document.createElement('div');
+    none.className = 'no-results';
+    none.textContent = 'No decisions match your search.';
+    listPanel.appendChild(none);
   }
+
+  if (hadFocus) listPanel.querySelector('[aria-current]')?.focus({ preventScroll: true });
 }
 
 // ── Home link ─────────────────────────────────────────────────────────────────
@@ -235,7 +281,8 @@ function renderList() {
 // in step with the URL.
 document.getElementById('homeLink')?.addEventListener('click', (e) => {
   e.preventDefault();
-  if (!navStack.length) return;
+  // Already home — unless a dead link left its notice up, which home clears.
+  if (!navStack.length && !routeMissing) return;
   history.pushState({ stack: [], depth: 0 }, '', '#/');
   applyStack([]);
   if (isMobile()) window.scrollTo(0, 0);

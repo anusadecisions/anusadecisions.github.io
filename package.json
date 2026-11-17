@@ -9,6 +9,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "check": "node tools/check-data.mjs",
     "test:converter": "node tools/test-converter.mjs"
   },
   "devDependencies": {

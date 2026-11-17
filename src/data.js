@@ -1,5 +1,30 @@
 import { marked } from 'marked';
-marked.setOptions({ breaks: true });
+
+// Everything in data/ is transcribed from minutes, so none of it is trusted as
+// HTML. esc() is for values dropped into templates; the marked hooks below do
+// the same job for markdown fields.
+const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+export const esc = (value) => String(value ?? '').replace(/[&<>"']/g, c => ESC[c]);
+
+const SAFE_HREF = /^(?:https?:|mailto:|#)/i;
+
+marked.use({
+  breaks: true,
+  // Raw HTML in a motion is shown as the text it is ("<18 years" stays
+  // readable) rather than handed to the browser.
+  renderer: {
+    html: (token) => {
+      const text = esc(token.raw ?? token.text);
+      return token.block ? `<p>${text.trim()}</p>\n` : text;
+    },
+  },
+  // Links and images keep only web, mail and in-page targets.
+  walkTokens(token) {
+    if ((token.type === 'link' || token.type === 'image') && !SAFE_HREF.test(String(token.href).trim())) {
+      token.href = '';
+    }
+  },
+});
 
 const modules = import.meta.glob('../data/decisions/*/*/*.js', { eager: true });
 const meetingModules = import.meta.glob('../data/decisions/*/*/_meeting.js', { eager: true });
@@ -28,12 +53,10 @@ export function allGroups() {
   const entries = [];
   for (const year of Object.keys(_byMeeting).sort().reverse()) {
     for (const meeting of Object.keys(_byMeeting[year]).sort().reverse()) {
-      const sorted = [..._byMeeting[year][meeting]].sort((a, b) => {
-        const p = id => id.split('.').map(Number);
-        const [am, an] = p(a.id);
-        const [bm, bn] = p(b.id);
-        return am !== bm ? am - bm : an - bn;
-      });
+      // Numeric-aware, so 7.2 sorts before 7.10, and an unnumbered id such as
+      // the converter's "OB.1" (Other Business) still sorts, after the rest.
+      const sorted = [..._byMeeting[year][meeting]].sort((a, b) =>
+        String(a.id).localeCompare(String(b.id), 'en', { numeric: true }));
       entries.push({ meeting, decisions: sorted });
     }
   }
@@ -41,7 +64,7 @@ export function allGroups() {
 }
 
 export function badge(text, cls) {
-  return `<span class="badge ${cls}">${text}</span>`;
+  return `<span class="badge ${cls}">${esc(text)}</span>`;
 }
 
 export { marked };

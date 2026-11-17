@@ -2819,6 +2819,14 @@ window.doExport = async function() {
   // already hold the text as passed. Amendments stay in the review UI so the
   // operator can work that text out.
   const { motions, skipped } = exportMotions();
+  // Each motion becomes "<id>.js", so a repeated or malformed id would quietly
+  // overwrite another motion's file or write one the site can't sort.
+  const idProblems = exportIdProblems(motions);
+  if (idProblems.length) {
+    alert(`Fix these motion ids before exporting:\n\n${idProblems.join('\n')}`);
+    goToStep(3);
+    return;
+  }
   rememberNames(motions.flatMap(m => [m.mover, m.seconder]));
   for (const motionData of motions) files[`${motionData.id}.js`] = formatExport(motionData);
 
@@ -2864,6 +2872,27 @@ function exportMotions() {
   }
   return { motions, skipped };
 }
+// Ids that can't each become their own "<id>.js": blank or unparsed ids ("?"),
+// ids that aren't a plain number like 7.5 or OB.1, and any id used by more
+// than one exported motion.
+function exportIdProblems(motions) {
+  const problems = [];
+  const titlesById = new Map();
+  for (const m of motions) {
+    const id = String(m.id ?? '');
+    if (!/^[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*$/.test(id)) {
+      problems.push(`"${id || '(blank)'}" is not an id like 7.5 (${m.title || 'untitled'})`);
+      continue;
+    }
+    if (!titlesById.has(id)) titlesById.set(id, []);
+    titlesById.get(id).push(m.title || 'untitled');
+  }
+  for (const [id, titles] of titlesById) {
+    if (titles.length > 1) problems.push(`${id} is used by ${titles.length} motions: ${titles.join('; ')}`);
+  }
+  return problems;
+}
+window.__exportIdProblems = exportIdProblems;
 window.__exportMotions = () => exportMotions().motions;
 // For tests of the amendment engine.
 window.__amendments = { parseAmendmentOps, applyOps };

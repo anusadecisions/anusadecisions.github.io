@@ -90,7 +90,13 @@ recorded.
 The preamble renders collapsed behind a disclosure, so a warning left in it
 would sit behind a click. The field renders in a callout under the title.
 Strip only the warning; definitional notes that happen to sit alongside it
-(abbreviations, terminology definitions) belong in the preamble.
+(abbreviations, terminology definitions) belong in the preamble, set in
+italics as its first paragraph. Warnings are written in sentence case with a
+full stop: "CW: SASH" becomes `SASH.`.
+
+**Clubs affiliation lists are markdown lists.** The minutes print a table
+under "Clubs Approved for Affiliation"; the register drops that heading, ends
+the lead sentence with a colon, and lists each club with `- `.
 
 **Sub-points must be real nested markdown lists, indented in steps of four.**
 Write every level as `1.` and let CSS supply the markers — level 1 renders
@@ -114,24 +120,45 @@ diverge from the minutes it links to.
 
 ## Adding a meeting
 
-1. **Work from the `.docx` minutes, not the PDF.** The PDF text layer drops
-   hyperlinks and flattens list nesting, and its paragraph detection has
-   silently dropped whole paragraphs before.
-2. Run `tools/minutes-converter.html` (open it directly in a browser — no build
-   step), review every field it produces, and export. It exports passed motions
-   only and never writes amendments.
-3. Drop the files into `data/decisions/<year>/<date>/`.
-4. Apply any amendments by hand so `fullText`/`preamble` read as passed, and
-   check content warnings landed in `contentWarning`.
+1. Open `tools/minutes-converter.html` directly in a browser (no build step)
+   and drop in the minutes PDF. Keep the `.docx` to hand if there is one: the
+   PDF can lack hyperlinks the document had.
+2. **Answer every question.** The converter turns anything it can't settle into
+   a question on the motion's card: a missing outcome, an amendment to apply,
+   a first-name-only mover, a content warning that runs on, lines from the
+   minutes that landed in no field, and the minutes URL (looked up on
+   anusa.com.au; if the minutes aren't published yet, hold off). Amendments that passed are applied for you
+   when their wording is a pattern it knows ("Strike action item 5 and replace
+   with …", "Replace all instances of … with …", "Amend action point 6(a) to
+   read …", "Add … between … and …"), with a word-by-word preview; anything
+   else it asks you to apply by hand. Export stays blocked until every question
+   has an answer, and an answer can be changed (and its edit undone) later.
+3. Review the fields anyway, then export. Only passed motions are exported.
+4. Drop the files into `data/decisions/<year>/<date>/`.
 5. Verify against the source before pushing — see below.
 
 The converter is a helper, not an authority. Everything it emits needs review.
+
+### Testing the converter
+
+After changing the converter, run it headlessly over a folder of minutes PDFs
+(they aren't in the repo) and compare with what's in `data/`:
+
+```bash
+npm run test:converter -- ~/Downloads/minutes
+```
+
+It answers each question with its first choice and reports, per meeting, how
+many fields match `data/` exactly, with the differences. Some differences are
+expected: `data/` holds edits the PDF alone doesn't support (link text the PDF
+lacks, full names the minutes never give). Watch the total, and read the diffs.
+`--verbose` lists the questions too.
 
 ## Verifying
 
 Worth doing before anything goes public:
 
-- every motion's text matches the `.docx`, paragraph for paragraph;
+- every motion's text matches the minutes, paragraph for paragraph;
 - amendments are applied, and applied to the preamble too where they said so;
 - content warnings extracted;
 - movers, seconders, page numbers, bloc groupings;
@@ -168,5 +195,6 @@ https://anusadecisions.github.io/#/d/2026-02-25/7.5
   disk and look correct while CI ships a broken reference.
 - Two motions can share a title across meetings ("Dysfunction on Campus",
   "Clubs Affiliation"), so match on id, not title.
-- SRC 4 numbers its motions `6.x`: that meeting put Motions on Notice under
-  Item 6. Follow the minutes rather than normalising.
+- Motion numbers follow the agenda item Motions on Notice sat under, which
+  moves: `7.x` at SRC 1–3, `6.x` at SRC 4 and 6, `5.x` at SRC 5 and 7. Follow
+  the minutes rather than normalising.

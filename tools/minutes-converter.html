@@ -524,6 +524,26 @@
     border-radius: 4px;
     box-shadow: 0 1px 4px rgba(0,0,0,0.08);
   }
+
+  /* Questions for the reviewer */
+  .questions { margin-bottom: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .question { border: 1px solid var(--yellow-border); background: var(--yellow-warn); border-radius: var(--radius); padding: 12px 14px; font-size: 0.88rem; }
+  .question.answered { border-color: var(--gray-300); background: var(--gray-50); color: var(--gray-700); padding: 8px 14px; }
+  .q-text { font-weight: 600; color: #6b4e00; }
+  .question.answered .q-text { color: var(--gray-700); font-weight: 500; }
+  .question blockquote { margin: 8px 0; padding: 6px 10px; border-left: 3px solid var(--yellow-border); background: rgba(255,255,255,0.6); font-size: 0.82rem; color: var(--gray-800); max-height: 180px; overflow: auto; }
+  .q-preview { white-space: pre-wrap; margin: 6px 0; padding: 6px 10px; background: #fff; border: 1px solid var(--gray-300); border-radius: 6px; font-size: 0.82rem; line-height: 1.55; }
+  .q-preview del { background: #fde2e2; color: #8a1c1c; }
+  .q-preview ins { background: #dcf3e4; color: #0b5a2c; text-decoration: none; }
+  .q-field { display: inline-block; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--gray-600); margin-right: 4px; }
+  .q-choices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .q-answer { font-size: 0.82rem; margin-top: 2px; }
+  .btn-link { background: none; border: none; color: #2b6cb0; cursor: pointer; font-size: 0.82rem; text-decoration: underline; padding: 0 4px; }
+  .q-badge { display: inline-block; background: var(--yellow-warn); color: #6b4e00; border: 1px solid var(--yellow-border); font-size: 0.72rem; font-weight: 600; padding: 1px 8px; border-radius: 10px; margin-left: 8px; }
+  .q-badge.done { background: var(--green-light); color: var(--green-dark); border-color: #9fd3b8; }
+  .q-count { color: #8a5a00; }
+  .q-done { color: var(--green); }
+  .outcome-line { font-size: 0.8rem; color: var(--gray-600); margin: -4px 0 12px; }
 </style>
 </head>
 <body>
@@ -653,14 +673,20 @@ window.state = state;
 
 const SAVE_KEY = 'anusa-minutes-converter-draft';
 
+// Lines of the parsed PDF ({ text, pageNum, ... }), kept for the analysis pass.
+// Not saved with the draft.
+let sourceLines = [];
+
 function autoSave() {
   try {
     const data = {
       meeting: state.meeting,
       motions: state.motions.map(m => ({
-        id: m.id, title: m.title, preamble: m.preamble, fullText: m.fullText,
+        id: m.id, title: m.title, contentWarning: m.contentWarning,
+        preamble: m.preamble, fullText: m.fullText,
         mover: m.mover, seconder: m.seconder, minutesPage: m.minutesPage,
-        type: m.type, status: m.status, amendments: m.amendments,
+        type: m.type, status: m.status, outcomeLine: m.outcomeLine,
+        amendments: m.amendments, questions: m.questions,
         bloc: m.bloc, pageRange: m.pageRange, _headingY: m._headingY
       })),
       step: currentStep,
@@ -741,6 +767,12 @@ fileInput.addEventListener('change', () => {
 });
 
 async function handleFile(file) {
+  // A second PDF must not inherit the first one's motions or metadata.
+  state.meeting = { name: '', date: '', location: '', duration: '', minutesUrl: '' };
+  state.motions = [];
+  state.pageTexts = [];
+  state.generatedFiles = {};
+  state.pdfDoc = null;
   goToStep(2);
   document.getElementById('parse-loading').style.display = '';
   document.getElementById('parse-done').style.display = 'none';
@@ -770,6 +802,12 @@ async function handleFile(file) {
     // When consecutive motions share the same page and some are missing data,
     // propagate from the one that has it
     fillEnBlocData(log);
+
+    // Post-process: text clean-up, amendments, and the questions the
+    // reviewer must answer before export.
+    analyseMotions(pages, log);
+    updateStatus('Looking for the published minutes on anusa.com.au...');
+    await findPublishedMinutes(log);
 
     // Post-process: compute page ranges for source viewing
     for (let i = 0; i < state.motions.length; i++) {
@@ -884,7 +922,7 @@ function buildLineText(items, links) {
     result += '**';
   }
 
-  return result.trim();
+  return result.replace(/\u200b/g, '').trim();
 }
 
 function groupIntoLines(items, linkAnnotations) {
@@ -952,9 +990,10 @@ function groupIntoLines(items, linkAnnotations) {
       }
     }
 
+    const last = l.items[l.items.length - 1];
     return {
       text: lineText,
-      items: l.items,
+      right: last ? last.transform[4] + (last.width || 0) : 0,
       isBold: l.items.some(it => it.fontName && /bold/i.test(it.fontName)),
       y: l.y,
       paragraphBreakBefore: paraBreak
@@ -1006,9 +1045,11 @@ function parseMeetingMetadata(pages, log) {
     log.push({ cls: 'ok', msg: `Location: ${state.meeting.location}` });
 
     // End time: "Meeting closed at 11:14 pm" or "Meeting closed at 23:14"
-    const closeMatch = allText.match(/[Mm]eeting\s+closed\s+at\s+(\d{1,2}[:.]\d{2}\s*(?:am|pm|AM|PM)?)/i);
+    const closeMatch = allText.match(/[Mm]eeting\s+(?:closed|closes|close)\s+at\s+(\d{1,2}[:.]\d{2}\s*(?:am|pm|AM|PM)?)/i);
     if (closeMatch) {
-      const endTime = normalizeTime(closeMatch[1]);
+      let endTime = normalizeTime(closeMatch[1]);
+      // "closes at 8:50" with no am/pm after a pm start is 8:50 pm, not am.
+      if (!/am|pm/i.test(closeMatch[1]) && / pm$/.test(startTime) && / am$/.test(endTime)) endTime = endTime.replace(/ am$/, ' pm');
       state.meeting.duration = `${startTime} – ${endTime}`;
       log.push({ cls: 'ok', msg: `Duration: ${state.meeting.duration}` });
     } else {
@@ -1051,9 +1092,12 @@ function parseMotions(pages, log) {
   // Flatten all lines with page numbers
   const allLines = [];
   for (const page of pages) {
-    for (const line of page.lines) {
-      allLines.push({ ...line, pageNum: page.pageNum });
-    }
+    // The text column's right margin, to tell a line that ends a paragraph
+    // short of it from one that wraps.
+    const margin = Math.max(0, ...page.lines.map(l => l.right || 0));
+    page.lines.forEach((line, k) => {
+      allLines.push({ ...line, pageNum: page.pageNum, pageStart: k === 0, short: margin > 0 && (line.right || 0) < margin * 0.85 });
+    });
   }
 
   // Build full text for regex-based parsing
@@ -1063,9 +1107,10 @@ function parseMotions(pages, log) {
   for (const line of allLines) {
     const start = fullTextParts.join('\n').length + (fullTextParts.length ? 1 : 0);
     fullTextParts.push(line.text);
-    lineIndex.push({ pageNum: line.pageNum, text: line.text, isBold: line.isBold, paragraphBreakBefore: line.paragraphBreakBefore, y: line.y });
+    lineIndex.push({ pageNum: line.pageNum, text: line.text, isBold: line.isBold, paragraphBreakBefore: line.paragraphBreakBefore, y: line.y, pageStart: line.pageStart, short: line.short });
   }
   const fullText = fullTextParts.join('\n');
+  sourceLines = lineIndex;
 
   // Find motion headings: "Motion 7.X: Title" or "Motion 7.X – Title"
   // They can be combined: "Motion 7.3: Title & Motion 7.4: Title"
@@ -1084,15 +1129,22 @@ function parseMotions(pages, log) {
       // that looks like a title continuation (e.g. "Age", "& Motion 7.4: ...")
       let headingText = line.text;
       let j = i + 1;
-      while (j < lineIndex.length) {
+      const SECTION_START = /^(?:Preamble|Background|Action|Motion\s*:?\s*$|Mover|Seconder|Foreshadowed|Content\s+Warning|Trigger\s+Warning|CW\b|TW\b)/i;
+      while (j < lineIndex.length && j - i <= 4) {
         const next = lineIndex[j];
-        const isSectionStart = /^(?:Preamble|Background|Action|Mover|Seconder|Foreshadowed|Content\s+Warning)/i.test(next.text.trim());
-        if (isSectionStart) break;
+        const nextText = next.text.trim();
+        if (!nextText || SECTION_START.test(nextText)) break;
         // Bold continuation or combined motion continuation ("& Motion 7.4: ...")
-        const isCombinedContinuation = /^[&]?\s*(?:Motion\s+\d|&)/i.test(next.text.trim());
-        const isShortContinuation = next.text.trim().length < 40 && !next.paragraphBreakBefore && !/^\d+\.\s/.test(next.text.trim());
+        const isCombinedContinuation = /^[&]?\s*(?:Motion\s+\d|&)/i.test(nextText);
+        const isShortContinuation = nextText.length < 40 && !next.paragraphBreakBefore && !/^\d+\.\s/.test(nextText);
         const containsMotionRef = /Motion\s+\d+\.\d+/i.test(next.text) || /&\s*Motion/i.test(headingText + ' ' + next.text);
-        if (next.isBold || isCombinedContinuation || isShortContinuation || containsMotionRef) {
+        // A long title wraps onto further lines. A line starting in lower case,
+        // or one that runs straight into a section marker, is still the title.
+        const startsLower = /^[a-z(“"‘']/.test(nextText);
+        const after = lineIndex[j + 1]?.text.trim() || '';
+        const runsIntoSection = !next.paragraphBreakBefore && !/^\d+\.\s/.test(nextText)
+          && !/[.!?]$/.test(headingText) && SECTION_START.test(after);
+        if (next.isBold || isCombinedContinuation || isShortContinuation || containsMotionRef || startsLower || runsIntoSection) {
           headingText += ' ' + next.text.trim();
           j++;
         } else {
@@ -1163,12 +1215,13 @@ function parseMotions(pages, log) {
         _headingY: heading.headingY || 0,
         type: 'Motion',
         status: parsed.status,
-        amendments: parsed.amendments
+        amendments: parsed.amendments,
+        _src: { heading: heading.lineIdx, start: startIdx, end: nextHeadingIdx }
       });
       log.push({ cls: 'ok', msg: `Motion ${id}: ${(titles[0] || '').substring(0, 50)}` });
     } else {
       // Combined/en bloc motions - try to split preamble/motion sections
-      const sections = splitCombinedMotionSections(blockLines.slice(1), ids);
+      const sections = splitCombinedMotionSections(blockLines, ids, startIdx);
 
       for (let mi = 0; mi < ids.length; mi++) {
         const section = sections[mi] || {};
@@ -1180,11 +1233,12 @@ function parseMotions(pages, log) {
           fullText: section.fullText || (mi === 0 ? parsed.fullText : ''),
           mover: section.mover || parsed.mover,
           seconder: section.seconder || parsed.seconder,
-          minutesPage: heading.pageNum,
-        _headingY: heading.headingY || 0,
+          _headingY: heading.headingY || 0,
           type: 'Motion',
           status: section.status || parsed.status,
-          amendments: section.amendments || (mi === 0 ? parsed.amendments : [])
+          amendments: section.amendments || (mi === 0 ? parsed.amendments : []),
+          minutesPage: section.pageNum || heading.pageNum,
+          _src: { heading: heading.lineIdx, start: section.start ?? startIdx, end: section.end ?? nextHeadingIdx, combined: true }
         });
         log.push({ cls: 'ok', msg: `Motion ${ids[mi]} (combined): ${(titles[mi] || '').substring(0, 50)}` });
       }
@@ -1234,12 +1288,18 @@ function detectBlocGroupings(pages, log) {
   for (const line of lines) {
     if (!/\bbloc\b/i.test(line)) continue;
 
-    // Extract all motion numbers (like 7.3, 7.4, 7.5) mentioned in this line
-    const motionNumPattern = /(\d+\.\d+)/g;
+    // Extract all motion numbers (like 7.3, 7.4, 7.5) mentioned in this
+    // line, expanding ranges: "6.14-6.16" is 6.14, 6.15 and 6.16.
     const nums = [];
+    const motionNumPattern = /(\d+)\.(\d+)(?:\s*[-–]\s*(?:\1\.)?(\d+)(?!\.\d))?/g;
     let m;
     while ((m = motionNumPattern.exec(line)) !== null) {
-      nums.push(m[1]);
+      const [, item, from, to] = m;
+      if (to && +to > +from && +to - +from < 20) {
+        for (let k = +from; k <= +to; k++) nums.push(`${item}.${k}`);
+      } else {
+        nums.push(`${item}.${from}`);
+      }
     }
 
     if (nums.length < 2) continue; // Need at least 2 motions for a bloc
@@ -1268,23 +1328,43 @@ function isLikelyHeading(text, lines, idx) {
 }
 
 function joinWithParagraphs(lines) {
-  return lines.map((l, i) => (l.paragraphBreakBefore ? '\n' : '') + l.text).join('\n');
+  return lines.map((l, i) => {
+    // A paragraph also ends where a line finishes a sentence short of the
+    // margin. The vertical-gap test can't see these: there is no gap across a
+    // page break, and Google Docs exports put no space between paragraphs.
+    const prev = lines[i - 1];
+    const shortEnd = prev && prev.short && /[.!?:”"’)]\s*$/.test(prev.text) && /^[A-Z“"‘(]/.test(l.text.trim())
+      && !/^(?:\d+|[a-z]|[ivx]+)\.\s/i.test(l.text.trim())
+      // A long URL starts a new line because it doesn't fit, not a new paragraph.
+      && !/^\(*\[?https?:/.test(l.text.trim());
+    return (l.paragraphBreakBefore || shortEnd ? '\n' : '') + l.text;
+  }).join('\n');
 }
 
 function reflowParagraphs(text) {
   // Collapse single newlines (PDF line wraps) into spaces,
   // but preserve double newlines (real paragraph breaks).
-  // Also preserve lines starting with numbered items (1. 2. a. b.)
-  return text.split('\n\n').map(para =>
-    para.split('\n').reduce((acc, line) => {
+  // Also preserve lines starting with numbered items (1. 2. a. b.), and turn
+  // "-" / "●" bullets into a markdown list set off by a blank line.
+  const BULLET = /^[-–●•]\s+/;
+  return text.split('\n\n').map(para => {
+    let acc = '', inList = false;
+    for (const line of para.split('\n')) {
       const trimmed = line.trim();
-      if (!trimmed) return acc;
-      if (/^\d+\.\s/.test(trimmed) || /^[a-z]\.\s/i.test(trimmed) || /^[●•○◦]\s*/.test(trimmed)) {
-        return acc + (acc ? '\n' : '') + trimmed;
+      if (!trimmed) continue;
+      if (BULLET.test(trimmed)) {
+        acc += (acc ? (inList ? '\n' : '\n\n') : '') + '- ' + trimmed.replace(BULLET, '');
+        inList = true;
+      } else if (/^\d+\.\s/.test(trimmed) || /^[a-z]\.\s/i.test(trimmed) || /^[○◦]\s*/.test(trimmed)) {
+        acc += (acc ? '\n' : '') + trimmed;
+      } else if (inList && /^[A-Z]/.test(trimmed) && /[.!?:]$/.test(acc)) {
+        acc += '\n\n' + trimmed; inList = false;
+      } else {
+        acc += (acc ? ' ' : '') + trimmed;
       }
-      return acc + (acc ? ' ' : '') + trimmed;
-    }, '')
-  ).join('\n\n');
+    }
+    return acc;
+  }).join('\n\n');
 }
 
 function parseMotionBlock(lines, fullBlockText, log) {
@@ -1326,7 +1406,12 @@ function parseMotionBlock(lines, fullBlockText, log) {
   // the preamble behind a disclosure, so the warning is shown separately above
   // it — it must not be captured as ordinary preamble text.
   let contentWarning = '';
-  const cwMatch = preamble.match(/^\s*(?:Content\s+Warning|Content\s+warning|Trigger\s+warning|TW|CW)\s*:?\s*([^\n]*)/i);
+  // Usually the warning sits between the title and the "Preamble" marker,
+  // where it would otherwise be dropped. It may wrap over several lines.
+  const headEnd = preambleStart !== -1 ? preambleStart : (motionMarker !== -1 ? motionMarker : 0);
+  const headCw = text.substring(0, headEnd).match(/^\s*(?:Content\s+Warning|Trigger\s+Warning|TW|CW)\s*:?\s*([\s\S]*)$/im);
+  if (headCw) contentWarning = headCw[1].replace(/\s+/g, ' ').trim();
+  const cwMatch = contentWarning ? null : preamble.match(/^\s*(?:Content\s+Warning|Content\s+warning|Trigger\s+warning|TW|CW)\s*:?\s*([^\n]*)/i);
   if (cwMatch) {
     contentWarning = cwMatch[1].trim();
     preamble = preamble.slice(cwMatch[0].length).trim();
@@ -1394,13 +1479,36 @@ function extractNumberedItems(text) {
   // Outputs properly indented markdown for nested lists
   const lines = text.split('\n');
   const result = [];
+  const lead = [];      // lines before the first item: "The ANUSA SRC:", "**Overarching**"
   let collecting = false;
   let currentLevel = 0; // 0 = main (1.), 1 = sub (a.), 2 = sub-sub (i.)
   let letterRun = 0;    // lettered sub-items seen under the current main item
 
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
+  for (let li = 0; li < lines.length; li++) {
+    const line = lines[li];
+    let trimmed = line.trim();
+    if (!trimmed) { if (!collecting && lead.length && lead[lead.length - 1] !== '') lead.push(''); continue; }
+    // pdf.js rarely reports bold, so spot subheadings by shape instead:
+    // "Overarching", "Action Points — Critical Incidents Policy" — short, no
+    // end punctuation, after a finished item (or at the start) and before "1.".
+    const nextLine = lines.slice(li + 1).find(l => l.trim())?.trim() || '';
+    const prevDone = !collecting || /[.;:!?]$/.test(result[result.length - 1] || '');
+    if (!/^\*\*/.test(trimmed) && !/^(?:\d+|[a-z]|[ivx]+)\.\s/i.test(trimmed) && trimmed.length < 90
+        && !/[.;:,!?]$/.test(trimmed) && /^[A-Z]/.test(trimmed) && /^\d+\.\s/.test(nextLine) && prevDone) {
+      trimmed = `**${trimmed}**`;
+    }
+    if (/^(?:Bloc(?:ced)?\b|Blocc?ed\b|Foreshadowed|Procedural|Mover\s*:|Seconder\s*:)/i.test(trimmed)) break;
+    // A line that is wholly bold is a subheading ("**Overarching**").
+    const isSubheading = /^\*\*[^*]+\*\*$/.test(trimmed);
+
+    if (isSubheading && collecting) {
+      result.push('', trimmed, '');
+      continue;
+    }
+    if (!collecting && !/^(?:\d+\.\s|[●•]|[-–]\s)/.test(trimmed)) {
+      lead.push(trimmed);
+      continue;
+    }
 
     // Main numbered item: 1. 2. 3. etc.
     if (/^\d+\.\s/.test(trimmed)) {
@@ -1408,9 +1516,9 @@ function extractNumberedItems(text) {
       collecting = true;
       currentLevel = 0; letterRun = 0;
     }
-    // Main bullet item: ● or •
-    else if (/^[●•]\s*/.test(trimmed)) {
-      result.push('- ' + trimmed.replace(/^[●•]\s*/, ''));
+    // Main bullet item: ●, • or -
+    else if (/^(?:[●•]\s*|[-–]\s+)/.test(trimmed)) {
+      result.push('- ' + trimmed.replace(/^(?:[●•]\s*|[-–]\s+)/, ''));
       collecting = true;
       currentLevel = 0;
     }
@@ -1447,7 +1555,10 @@ function extractNumberedItems(text) {
     }
   }
 
-  return result.join('\n');
+  // Lead-in paragraphs ("The ANUSA SRC resolves:") come before the list.
+  const leadText = lead.join('\n').split(/\n\s*\n/).map(p => p.split('\n').join(' ').trim()).filter(Boolean).join('\n\n');
+  const body = result.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return [leadText, body].filter(Boolean).join('\n\n');
 }
 
 function parseAmendments(text) {
@@ -1512,49 +1623,786 @@ function parseAmendments(text) {
   return amendments;
 }
 
-function splitCombinedMotionSections(lines, ids) {
-  // Combined motions (en bloc) may have multiple Preamble/Motion sections
-  // Split by looking for repeated Preamble/Background markers
-  const text = joinWithParagraphs(lines);
-  const sections = [];
+function splitCombinedMotionSections(lines, ids, offset = 0) {
+  // Combined headings ("Motion 7.3: … & Motion 7.4: … & Motion 7.5: …") are
+  // followed by one Preamble/Motion pair per motion. Split at each
+  // "Preamble" line; the shared Mover/Seconder sits after the last one.
+  const starts = [];
+  lines.forEach((l, i) => { if (/^(?:Preamble|Background)\s*:?\s*$/i.test(l.text.trim())) starts.push(i); });
 
-  // Find all preamble starts
-  const preamblePattern = /^(?:Preamble|Background)\s*:?\s*$/gim;
-  const preamblePositions = [];
-  let pm;
-  while ((pm = preamblePattern.exec(text)) !== null) {
-    preamblePositions.push(pm.index);
+  if (starts.length < ids.length) {
+    const parsed = parseMotionBlock(lines, joinWithParagraphs(lines), []);
+    return ids.map(() => parsed);
   }
+  return ids.map((_, i) => {
+    const from = starts[i];
+    const to = i + 1 < ids.length ? starts[i + 1] : lines.length;
+    const sectionLines = lines.slice(from, to);
+    const parsed = parseMotionBlock(sectionLines, joinWithParagraphs(sectionLines), []);
+    return { ...parsed, pageNum: lines[from].pageNum, start: offset + from, end: offset + to };
+  });
+}
 
-  // Find all motion/action markers
-  const motionPattern = /^(?:Motion|Actions?)\s*:?\s*$/gim;
-  const motionPositions = [];
-  let mm;
-  while ((mm = motionPattern.exec(text)) !== null) {
-    motionPositions.push(mm.index);
+// ── Analysis pass ──
+// Runs after parsing. Fixes what can be fixed with certainty, and turns
+// everything else into a question for the reviewer. Questions are answered in
+// the review step; export is blocked until every one has an answer.
+//
+// question: { id, kind, text, detail: [lines quoted from the minutes],
+//             preview: [{ field, before, after }], choices: [{ label, action }],
+//             answer: index | null, undo: { field: oldValue } | null }
+// action:   { set: { field: value } } | { amend: [ops] } | {} (no change)
+
+const norm = s => (s || '').normalize('NFKC').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+  .replace(/[‘’]/g, "'").replace(/[“”]/g, '"').toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+const STRUCTURAL = /^(?:Preamble|Background|Motion|Actions?|Amendment)\s*:?\s*$|^Clubs Approved for Affiliation$|^Bloc(?:ced)?\b|^Blocc?ed\b/i;
+
+function srcLines(m) {
+  return m._src ? sourceLines.slice(m._src.start, m._src.end).map(l => ({ ...l, text: l.text.replace(/\*\*/g, '').trim() })) : [];
+}
+
+function analyseMotions(pages, log) {
+  const roster = buildRoster();
+  state.meeting.questions = meetingQuestions();
+
+  for (const m of state.motions) {
+    m.questions = [];
+    const src = srcLines(m);
+    m.preamble = tidyText(m.preamble);
+    m.fullText = tidyText(m.fullText);
+    clubsTable(m, src);
+    normaliseContentWarning(m);
+    detectOutcome(m, src);
+    m.amendments = findAmendments(m, src);
   }
+  // An amendment printed under one motion but headed "to Motion X" belongs
+  // to X when its instructions fit X's text (blocs are debated together).
+  for (const m of state.motions) {
+    m.amendments = m.amendments.filter(a => {
+      if (a.target === m.id) return true;
+      const t = state.motions.find(x => x.id === a.target);
+      if (!t || !a.ops.length || a.ops.some(o => o.kind === 'manual')) return true;
+      const { failed } = applyOps(t, a.ops);
+      if (failed.length) return true;
+      a.movedFrom = m.id;
+      t.amendments.push(a);
+      log.push({ cls: 'warn', msg: `Amendment #${a.num} printed under ${m.id} is for ${t.id}; moved` });
+      return false;
+    });
+  }
+  shareBlocOutcomes(log);
 
-  if (preamblePositions.length >= ids.length) {
-    // Each motion has its own preamble section — split by preamble positions
-    for (let i = 0; i < ids.length; i++) {
-      const start = preamblePositions[i];
-      const end = i + 1 < preamblePositions.length ? preamblePositions[i + 1] : text.length;
-      const sectionText = text.substring(start, end);
-      const sectionLines = lines.filter(l => {
-        const linePos = text.indexOf(l.text);
-        return linePos >= start && linePos < end;
-      });
-      sections.push(parseMotionBlock(sectionLines, sectionText, []));
+  const asked = new Set(); // one name/outcome question per bloc
+  for (const m of state.motions) {
+    const src = srcLines(m);
+    const blocKey = m.bloc || m.id;
+    if (!m.status && !asked.has(blocKey + ':status')) {
+      asked.add(blocKey + ':status');
+      m.questions.push(outcomeQuestion(m, src));
     }
+    for (const field of ['mover', 'seconder']) {
+      if (asked.has(blocKey + ':' + field)) continue;
+      const q = nameQuestion(m, field, roster);
+      if (q) { asked.add(blocKey + ':' + field); m.questions.push(q); }
+    }
+    const cwq = contentWarningQuestion(m);
+    if (cwq) m.questions.push(cwq);
+    for (const q of amendmentQuestions(m)) m.questions.push(q);
+    const missing = completenessQuestion(m, src);
+    if (missing) m.questions.push(missing);
+  }
+
+  const open = state.motions.reduce((n, m) => n + m.questions.length, 0) + state.meeting.questions.length;
+  log.push({ cls: open ? 'warn' : 'ok', msg: `${open} question${open === 1 ? '' : 's'} for the reviewer` });
+}
+
+// ── Text clean-up ──
+function tidyText(t) {
+  if (!t) return t;
+  // A link whose text wraps across lines comes out as adjacent links to the
+  // same URL. Join them: no space inside a URL, a space between words.
+  const re = /\[([^\]]+)\]\(([^)\s]+)\)(\s*)\[([^\]]+)\]\(\2\)/;
+  let m;
+  while ((m = t.match(re))) {
+    const [all, a, url, , b] = m;
+    const joined = (/^https?:\/\//.test(a) && url.includes(a + b)) ? a + b : a + ' ' + b;
+    t = t.replace(all, `[${joined}](${url})`);
+  }
+  // "[…usp=shari](…usp=sharing) ng": the end of the URL wrapped onto the next
+  // line and was too short to be matched to the link.
+  t = t.replace(/\[(https?:\/\/[^\]]+)\]\((\S+?)\)\s?([^\s\[\]()]+)/g, (all, a, url, tail) => url === a + tail ? `[${url}](${url})` : all);
+  // Collapse runs of spaces inside a line, never the indentation that nests a list.
+  return t.replace(/[ \t]+\n/g, '\n').replace(/(\S)[ \t]{2,}/g, '$1 ');
+}
+
+// The clubs-affiliation table becomes a list, as in the rest of the register:
+// "…approved for affiliation since the last SRC:" then "- Club" lines.
+function clubsTable(m, src) {
+  const h = src.findIndex(l => /^Clubs Approved for Affiliation$/i.test(l.text));
+  if (h === -1) return;
+  const lead = m.preamble.match(/^(The following is the list of clubs approved for affiliation[^.:]*)[.:]/i);
+  if (!lead) return;
+  const clubs = [];
+  let wraps = false; // the previous line ran to the margin, so this one continues it
+  for (const l of src.slice(h + 1)) {
+    if (/^(?:Motion|Actions?)\s*:?\s*$/i.test(l.text) || /^\d+\.\s/.test(l.text) || /^Mover\s*:/i.test(l.text)) break;
+    if (!l.text) continue;
+    if (clubs.length && wraps) clubs[clubs.length - 1] += ' ' + l.text;
+    else clubs.push(l.text);
+    wraps = l.text.length > 72;
+  }
+  if (clubs.length) m.preamble = `${lead[1]}:\n\n` + clubs.map(c => `- ${c}`).join('\n');
+}
+
+function normaliseContentWarning(m) {
+  let cw = (m.contentWarning || '').trim();
+  if (!cw) return;
+  cw = cw.charAt(0).toUpperCase() + cw.slice(1);
+  if (!/[.!?]$/.test(cw)) cw += '.';
+  m.contentWarning = cw;
+}
+
+// ── Outcome ──
+const OUTCOME = [
+  [/^(?:the\s+)?(?:substantive\s+)?(?:blocc?ed\s+)?motions?\b(?!\s+\d+\.\d+\s*:)[^.]*?\b(?:pass(?:es|ed)?|carri(?:es|ed))\b/i, 'Passed'],
+  [/^blocc?ed\s+motions?\b.*\bpass/i, 'Passed'],
+  [/^(?:the\s+)?(?:substantive\s+)?motions?\b(?!\s+\d+\.\d+\s*:)[^.]*?\bfail(?:s|ed)?\b/i, 'Failed'],
+  [/^(?:the\s+)?motions?\b[^.]*?\blapse[sd]?\b/i, 'Lapsed'],
+  [/^(?:the\s+)?motions?\b[^.]*?\bwithdrawn\b/i, 'Withdrawn'],
+];
+const WEAK_OUTCOME = [[/^(?:pass(?:es|ed)|carried)\s*\.?$/i, 'Passed'], [/^fail(?:s|ed)\s*\.?$/i, 'Failed']];
+
+function detectOutcome(m, src) {
+  m.outcomeLine = '';
+  const moverAt = src.findIndex(l => /^Mover\s*:/i.test(l.text));
+  if (moverAt === -1) return;
+  const region = src.slice(moverAt);
+  for (const l of region) {
+    if (/^(?:amendment|procedural|foreshadowed)/i.test(l.text)) continue;
+    const hit = OUTCOME.find(([re]) => re.test(l.text));
+    if (hit) { m.status = hit[1]; m.outcomeLine = l.text; return; }
+  }
+  // A bare "Passes." counts only when it doesn't close a procedural motion.
+  for (let i = 0; i < region.length; i++) {
+    const hit = WEAK_OUTCOME.find(([re]) => re.test(region[i].text));
+    if (!hit) continue;
+    const prev = region.slice(Math.max(0, i - 5), i).map(l => l.text);
+    if (prev.some(t => /^(?:Foreshadowed\s+)?Procedural\b|^That\b|amendment\s+to\s+motion/i.test(t))) continue;
+    m.status = hit[1]; m.outcomeLine = region[i].text; return;
+  }
+  m.status = '';
+}
+
+function shareBlocOutcomes(log) {
+  const blocs = {};
+  for (const m of state.motions) if (m.bloc) (blocs[m.bloc] ??= []).push(m);
+  for (const members of Object.values(blocs)) {
+    const withOutcome = members.find(m => m.status);
+    if (!withOutcome) continue;
+    for (const m of members) if (!m.status) {
+      m.status = withOutcome.status;
+      m.outcomeLine = `${withOutcome.outcomeLine} (recorded under ${withOutcome.id})`;
+    }
+  }
+}
+
+function outcomeQuestion(m, src) {
+  const tail = src.slice(-4).map(l => l.text).filter(Boolean);
+  return {
+    id: 'outcome', kind: 'outcome',
+    text: `No outcome is recorded for ${m.id}${m.bloc ? ' (or its bloc)' : ''}. Did it pass?`,
+    detail: tail.length ? ['…', ...tail] : [],
+    choices: [
+      { label: 'Passed', action: { set: { status: 'Passed' } } },
+      { label: 'Failed', action: { set: { status: 'Failed' } } },
+      { label: 'Leave it out', action: { set: { status: 'Withdrawn' } } },
+    ],
+    answer: null,
+  };
+}
+
+// ── Names ──
+const ROSTER_KEY = 'anusa-minutes-converter-names';
+function rememberNames(list) {
+  try {
+    const known = new Set(JSON.parse(localStorage.getItem(ROSTER_KEY) || '[]'));
+    for (const n of list) if (/\s/.test(n)) known.add(n);
+    localStorage.setItem(ROSTER_KEY, JSON.stringify([...known]));
+  } catch (e) { /* storage unavailable */ }
+}
+function buildRoster() {
+  const names = new Set();
+  try { for (const n of JSON.parse(localStorage.getItem(ROSTER_KEY) || '[]')) names.add(n); } catch (e) { /* none */ }
+  // Full names written anywhere in the minutes ("Liv Yu", "Dylan Rafel Adams").
+  const text = sourceLines.map(l => l.text.replace(/\*\*/g, '')).join('\n');
+  const NOT_NAME = /\b(?:The|This|That|These|Motion|Item|Mover|Seconder|For|Against|Question|Answer|Right|Point|Procedural|Amendment|Reference|Meeting|General|Student|National|Australian|University|Vice|Report|Officer|Department|Council|Committee)\b/;
+  for (const m of text.matchAll(/\b([A-Z][a-z]+(?:[ \t]+[A-Z][a-z'’-]+){1,2})[ \t]*(?:\(|:|,|$)/gm)) {
+    if (!NOT_NAME.test(m[1])) names.add(m[1].trim());
+  }
+  for (const l of sourceLines) {
+    const t = l.text.replace(/\*\*/g, '').trim();
+    const m = t.match(/^(?:Mover|Seconder)\s*:\s*(.+)$/i) || t.match(/^\d+\.\d+\s+(.+)$/);
+    if (!m) continue;
+    const v = m[1].trim();
+    if (/^[A-Z][\w'’-]+(?:\s+[A-Z][\w'’-]+){1,3}$/.test(v)) names.add(v);
+  }
+  return [...names];
+}
+
+function nameQuestion(m, field, roster) {
+  const v = (m[field] || '').trim();
+  const label = field === 'mover' ? 'Mover' : 'Seconder';
+  if (!v) {
+    return { id: field, kind: 'name', text: `${label} for ${m.id} wasn't found. Type it into the ${label} field, then confirm.`,
+      detail: [], choices: [{ label: "I've filled it in", action: {} }], answer: null };
+  }
+  const words = v.split(/\s+/);
+  const first = words[0].toLowerCase(), last = words.length > 1 ? words[words.length - 1].toLowerCase() : null;
+  // Longer names that fit: "Liv" → "Liv Yu"; "Dylan Adams" → "Dylan Rafel Adams".
+  const matches = roster.filter(r => {
+    const rw = r.toLowerCase().split(/\s+/);
+    return r !== v && rw.length > words.length && rw[0] === first && (!last || rw[rw.length - 1] === last);
+  });
+  if (words.length > 1 && !matches.length) return null; // already a full name
+  return {
+    id: field, kind: 'name',
+    text: matches.length
+      ? `${label} is “${v}”${words.length === 1 ? ' (first name only)' : ''}. Is this ${matches.map(n => `“${n}”`).join(' or ')}?`
+      : `${label} is “${v}”, first name only, and no full name appears in these minutes. Who is it?`,
+    detail: [],
+    choices: [
+      ...matches.map(n => ({ label: n, action: { set: { [field]: n } } })),
+      { label: `Keep “${v}”`, action: {} },
+      ...(matches.length ? [] : [{ label: "I've typed the full name", action: {} }]),
+    ],
+    answer: null,
+  };
+}
+
+// ── Content warning ──
+function contentWarningQuestion(m) {
+  const cw = m.contentWarning || '';
+  const sentences = cw.match(/[^.!?]+[.!?]+/g) || [];
+  if (sentences.length < 2) return null;
+  const [first, ...rest] = sentences.map(s => s.trim());
+  return {
+    id: 'cw', kind: 'cw',
+    text: 'The content warning runs on past the warning itself. The register keeps definitions and notes in the preamble.',
+    detail: [cw],
+    preview: [{ field: 'contentWarning', before: cw, after: first }],
+    choices: [
+      { label: 'Move the rest to the start of the preamble', action: { set: { contentWarning: first, preamble: `*${rest.join(' ')}*` + (m.preamble ? '\n\n' + m.preamble : '') } } },
+      { label: 'Keep it all as the warning', action: {} },
+    ],
+    answer: null,
+  };
+}
+
+// ── Completeness ──
+// Every line of the motion as printed (heading to "Mover:") must be in some
+// field. Anything that isn't is shown to the reviewer rather than lost.
+function completenessQuestion(m, src) {
+  const end = src.findIndex(l => /^Mover\s*:/i.test(l.text));
+  const region = src.slice(0, end === -1 ? src.length : end);
+  const have = norm([m.title, m.contentWarning, m.preamble, m.fullText].join(' '));
+  const missing = region.map(l => l.text).filter(t => {
+    if (!t || STRUCTURAL.test(t) || /^Motion\s+\d+\.\d+\s*:/i.test(t)) return false;
+    if (/^(?:Content\s+Warning|Trigger\s+Warning|CW|TW)\s*:/i.test(t)) return false;
+    if (/cedes?\s+(?:the\s+)?chair|resumes?\s+the\s+chair|(?:leaves|returns\s+to|re-?enters)\s+the\s+room|conflict\s+of\s+interest/i.test(t)) return false;
+    const n = norm(t.replace(/^(?:\d+|[a-z]|[ivx]+)\.\s*/i, ''));
+    return n.length > 3 && !have.includes(n);
+  });
+  if (!missing.length) return null;
+  return {
+    id: 'missing', kind: 'missing',
+    text: `${missing.length} line${missing.length === 1 ? '' : 's'} printed under this motion ${missing.length === 1 ? "isn't" : "aren't"} in any field. Where should ${missing.length === 1 ? 'it' : 'they'} go?`,
+    detail: missing,
+    choices: [
+      { label: "I've added them where they belong", action: {} },
+      { label: "They're not part of the motion", action: {} },
+    ],
+    answer: null,
+  };
+}
+
+function meetingQuestions() {
+  const qs = [];
+  if (/\?$/.test(state.meeting.duration || '')) qs.push({
+    id: 'duration', kind: 'meeting', text: 'The meeting close time wasn’t found. Fill in Duration above, then confirm.',
+    detail: [], choices: [{ label: "I've filled it in", action: {} }], answer: null });
+  return qs;
+}
+
+// ── Amendments ──
+// Headings: "Foreshadowed amendment to Motion 5.3 #1",
+// "Amendment to Motion 7.4 - #2", "Proposed amendment to Motion 5.7 #1".
+const AMEND_HEADING = /^(?:(?:Foreshadowed|Proposed)\s+)?amendments?\s+(?:from\s+(?:the\s+)?floor\s+)?to\s+(?:the\s+)?motion\s*(\d+\.\d+)?\s*(?:[-–]\s*)?(?:#\s*(\d+)|(\d+))?\s*$/i;
+
+function findAmendments(m, src) {
+  const heads = [];
+  src.forEach((l, i) => { const h = l.text.match(AMEND_HEADING); if (h) heads.push({ i, target: h[1] || m.id, num: h[2] || h[3] || String(heads.length + 1) }); });
+  if (!heads.length) return [];
+
+  const amends = heads.map((h, k) => {
+    const end = k + 1 < heads.length ? heads[k + 1].i : src.length;
+    const block = src.slice(h.i + 1, end);
+    const moverAt = block.findIndex(l => /^Mover\s*:/i.test(l.text));
+    const textLines = block.slice(0, moverAt === -1 ? block.length : moverAt)
+      .map(l => l.text).filter(t => t && !/^Amendment\s*:?\s*$/i.test(t));
+    const mover = (block[moverAt]?.text.match(/^Mover\s*:\s*(.*)$/i) || [])[1] || '';
+    const sec = block.find(l => /^Seconder\s*:/i.test(l.text));
+    const seconder = sec ? sec.text.replace(/^Seconder\s*:\s*/i, '') : '';
+    return {
+      num: h.num, target: h.target, headingLine: src[h.i].text, startIdx: h.i, endIdx: end,
+      fullText: extractNumberedItems(textLines.join('\n')) || textLines.join(' '),
+      text: '', mover: mover.trim(), seconder: seconder.trim(),
+      outcome: '', outcomeLines: [], friendly: false, passed: false,
+    };
+  });
+
+  // Outcome lines can sit under the amendment, or later in the debate and
+  // name the amendment by number ("Amendment 2 is friendly", "Amendment 1
+  // fails"). Lines that name no number belong to the amendment above them.
+  // The PDF wraps sentences across lines, so read outcomes sentence by
+  // sentence, remembering which line each sentence starts on.
+  const sentences = [];
+  for (let i = heads[0].i; i < src.length; i++) {
+    const t = src[i].text;
+    if (/^Motion\s+\d+\.\d+\s*:/i.test(t)) break;
+    // Speeches ("Amendment mover (Tyne): …", "Against (Katie): …") are debate, not outcomes.
+    const speech = /^[^.:]{0,40}\([^)]*\)\s*:|^(?:For|Against|Question|Answer|Mover|Seconder|Right of reply)\b[^:]{0,30}:|^[A-Z][a-z]+(?:\s[A-Z][a-z]+)?\s*:\s/i.test(t);
+    const wrapped = i > 0 && src[i - 1].text.length > 70;
+    const parts = t.split(/(?<=[.!?])\s+/);
+    parts.forEach((p, k) => {
+      if (k === 0 && !speech && wrapped && sentences.length && !/[.!?]$/.test(sentences[sentences.length - 1].text))
+        sentences[sentences.length - 1].text += ' ' + p;
+      else sentences.push({ text: p, line: i, speech: speech && k === 0 });
+    });
+  }
+  for (const { text: t, line: i, speech } of sentences) {
+    if (speech) continue;
+    const res = amendmentOutcome(t);
+    if (!res) continue;
+    const named = [...t.matchAll(/amendment\s*#?\s*(\d+)/gi)].map(x => x[1]);
+    let targets;
+    if (/\bboth amendments\b|\ball amendments\b/i.test(t)) targets = amends.filter(a => a.startIdx < i);
+    else if (named.length) targets = amends.filter(a => named.includes(a.num));
+    else targets = [amends.filter(a => a.startIdx <= i).pop()].filter(Boolean);
+    for (const a of targets) {
+      if (a.outcome && a.outcome !== res.outcome) a.outcome = 'Unclear';
+      else a.outcome = res.outcome;
+      if (res.friendly) a.friendly = true;
+      a.outcomeLines.push(t);
+    }
+  }
+  for (const a of amends) {
+    a.passed = a.outcome === 'Passed';
+    a.ops = parseAmendmentOps(a.fullText);
+    a.text = a.fullText.slice(0, 100) + (a.fullText.length > 100 ? '…' : '');
+    a.invalidNote = src.slice(a.startIdx, src.length).map(l => l.text).find(t => /invalid|out of order|ruled/i.test(t) && new RegExp(`amendment\\s*#?\\s*${a.num}\\b`, 'i').test(t)) || '';
+  }
+  return amends;
+}
+
+function amendmentOutcome(t) {
+  if (/not\s+(?:taken|accepted)\s+as\s+friendly/i.test(t)) return null; // goes to a vote; not an outcome
+  if (/(?:taken|accepted|is)\s+as\s+friendly|amendments?\s*(?:#?\d+\s*)?(?:is|are)\s+friendly|becomes?\s+the\s+substantive|accepted\s+as\s+the\s+substantive/i.test(t)) return { outcome: 'Passed', friendly: true };
+  if (/amendments?\b[^.]*?\b(?:pass(?:es|ed)|carri(?:es|ed))\b/i.test(t)) return { outcome: 'Passed' };
+  if (/amendments?\b[^.]*?\b(?:fail(?:s|ed)?|lapse[sd]?|withdrawn|defeated)\b/i.test(t)) return { outcome: 'Failed' };
+  return null;
+}
+
+// Parse each numbered instruction into an operation the converter can apply.
+// Anything not recognised is { kind: 'manual' } and left to the reviewer.
+const Q = String.raw`(?:“([^”]*)”|"([^"]*)"|‘([^’]*)’|'([^']*)')`;
+const qv = (m, i) => m[i] ?? m[i + 1] ?? m[i + 2] ?? m[i + 3];
+function quotes(s) {
+  return [...s.matchAll(/“([^”]*)”|"([^"]*)"|‘([^’]*)’|'([^']*)'/g)].map(x => x[1] ?? x[2] ?? x[3] ?? x[4]);
+}
+
+function parseAmendmentOps(text) {
+  const items = [];
+  for (const line of (text || '').split('\n')) {
+    if (/^\d+\.\s/.test(line)) items.push(line.replace(/^\d+\.\s+/, ''));
+    else if (items.length) items[items.length - 1] += ' ' + line.trim();
+    else if (line.trim()) items.push(line.trim());
+  }
+  return items.map(raw => {
+    const s = raw.replace(/\s+/g, ' ').trim();
+    let m;
+    // "Strike action item 5 and replace with “…”"
+    if ((m = s.match(new RegExp(String.raw`^strike\s+(?:action\s+)?(?:item|point|clause)\s+(\d+)\s+and\s+replace\s+(?:it\s+)?with\s*:?\s*${Q}\.?$`, 'i'))))
+      return { kind: 'replaceItem', item: +m[1], text: qv(m, 2), keepChildren: false, raw: s };
+    // "Amend action point 6 to read: “…”", "Amend action point 6(a) to read …"
+    if ((m = s.match(new RegExp(String.raw`^amend\s+(?:action\s+)?(?:point|item|clause)\s+(\d+)\s*(?:\(([a-z])\))?\s+to\s+read\s*:?\s*${Q}\.?$`, 'i'))))
+      return { kind: 'replaceItem', item: +m[1], sub: m[2] ? m[2].toLowerCase().charCodeAt(0) - 96 : null, text: qv(m, 3), keepChildren: true, raw: s };
+    // "Add action point 4 that reads “…”"
+    if ((m = s.match(new RegExp(String.raw`^add\s+(?:an?\s+)?(?:action\s+)?(?:point|item)\s*(\d+)?\s*(?:that\s+)?(?:reads?|reading|stating)\s*:?\s*${Q}\.?$`, 'i'))))
+      return { kind: 'addItem', item: m[1] ? +m[1] : null, text: qv(m, 2), raw: s };
+    // "Add “, Bruce Pan,” between “Ellwood” and “and” in motion point 1."
+    if ((m = s.match(new RegExp(String.raw`^add\s+${Q}\s+between\s+${Q}\s+and\s+${Q}(?:\s+in\s+(?:motion\s+|action\s+)?(?:point|item)\s+(\d+))?\.?$`, 'i'))))
+      return { kind: 'insertBetween', text: qv(m, 1), a: qv(m, 5), b: qv(m, 9), item: m[13] ? +m[13] : null, raw: s };
+    // "Remove the last action point", "Strike action point 3"
+    if ((m = s.match(/^(?:amend (?:motion [\d.]+|the motion) to )?(?:remove|strike|delete)\s+(?:the\s+)?(last|final)\s+(?:action\s+)?(?:point|item)\.?$/i)))
+      return { kind: 'removeItem', item: 'last', raw: s };
+    if ((m = s.match(/^(?:remove|strike|delete)\s+(?:action\s+)?(?:point|item)\s+(\d+)\.?$/i)))
+      return { kind: 'removeItem', item: +m[1], raw: s };
+    // "Replace in the preamble, “A” with “B”" (B may itself contain quotes)
+    if ((m = s.match(/^replace\s+in\s+the\s+(preamble|motion)\s*,?\s*[“"‘'](.+?)[”"’']\s+with\s+[“"‘'](.+)[”"’']\.?$/i)))
+      return { kind: 'replaceOnce', field: m[1].toLowerCase() === 'preamble' ? 'preamble' : 'fullText', from: m[2], to: m[3], raw: s };
+    // "Replace all instances of “A” (and “B”) … with “C”",
+    // "Amend the preamble of the motion to replace the uses of the terms ‘A’ and 'B' with the term ‘C’"
+    if (/^(?:amend\s+(?:the\s+)?(?:motion|preamble)(?:\s+of\s+the\s+motion)?\s+to\s+)?replace\s+(?:all\s+)?(?:the\s+)?(?:instances|uses|occurrences|mentions)\s+of\b/i.test(s)) {
+      const qs = quotes(s);
+      if (qs.length >= 2) {
+        const to = qs[qs.length - 1];
+        const from = qs.slice(0, -1);
+        // The whole motion, unless it names the preamble alone; the title only when it says so.
+        const scope = /\btitle\b/i.test(s) ? ['title', 'preamble', 'fullText']
+          : /^amend\s+the\s+preamble\b|\bin\s+the\s+preamble\b/i.test(s) ? ['preamble'] : ['preamble', 'fullText'];
+        return { kind: 'replaceAll', from, to, scope, raw: s };
+      }
+    }
+    // "Add to the preamble, after the content warning, “…”" (may contain quotes)
+    if ((m = s.match(/^add\s+to\s+the\s+preamble(,?\s*(?:after|following)\s+the\s+content\s+warning)?,?\s*[“"](.+)[”"]\.?$/i)))
+      return { kind: 'prependPreamble', text: m[2], afterWarning: !!m[1], raw: s };
+    return { kind: 'manual', raw: s };
+  });
+}
+
+// Top-level items of a motion: [{ line index, number }] with their children.
+function topItems(lines) {
+  const out = [];
+  lines.forEach((l, i) => { if (/^\d+\.\s/.test(l)) out.push(i); });
+  return out;
+}
+
+// Apply ops to a copy of the motion's fields. Returns { fields, failed: [raw] }.
+function applyOps(m, ops) {
+  const f = { title: m.title, preamble: m.preamble, fullText: m.fullText };
+  const failed = [];
+  // Targeted edits first, so a global "replace all" can't consume the words
+  // a later instruction quotes.
+  const ordered = [...ops].sort((a, b) => (a.kind === 'replaceAll') - (b.kind === 'replaceAll'));
+  for (const op of ordered) {
+    const lines = f.fullText.split('\n');
+    const tops = topItems(lines);
+    const numAt = i => +lines[i].match(/^(\d+)\./)[1];
+    const lastNum = tops.length ? numAt(tops[tops.length - 1]) : 0;
+    // Find an item by the number printed on it, not its position.
+    const itemRange = n => {
+      const k = tops.findIndex(i => numAt(i) === n);
+      if (k === -1) return null;
+      return [tops[k], tops[k + 1] ?? lines.length];
+    };
+    let ok = true;
+    switch (op.kind) {
+      case 'replaceItem': {
+        const r = itemRange(op.item);
+        if (!r) { ok = false; break; }
+        if (op.sub) {
+          const subs = []; for (let i = r[0] + 1; i < r[1]; i++) if (/^ {4}\d+\.\s/.test(lines[i])) subs.push(i);
+          const at = subs[op.sub - 1];
+          if (at === undefined) { ok = false; break; }
+          lines[at] = '    1. ' + op.text.trim();
+        } else {
+          const num = lines[r[0]].match(/^(\d+)\./)[1];
+          const keep = op.keepChildren ? lines.slice(r[0] + 1, r[1]).filter(l => /^\s/.test(l)) : [];
+          lines.splice(r[0], r[1] - r[0], `${num}. ${op.text.trim()}`, ...keep);
+        }
+        f.fullText = lines.join('\n');
+        break;
+      }
+      case 'addItem': {
+        const n = op.item || lastNum + 1;
+        if (n !== lastNum + 1) { ok = false; break; } // inserting mid-list needs renumbering by hand
+        f.fullText = f.fullText.replace(/\s*$/, '') + `\n${n}. ${op.text.trim()}`;
+        break;
+      }
+      case 'removeItem': {
+        const n = op.item === 'last' ? lastNum : op.item;
+        const r = itemRange(n);
+        if (!r || n !== lastNum) { ok = false; break; } // removing mid-list needs renumbering
+        lines.splice(r[0], r[1] - r[0]);
+        f.fullText = lines.join('\n').replace(/\s*$/, '');
+        break;
+      }
+      case 'insertBetween': {
+        const ins = op.text.trim();
+        const glue = /^[,;:.]/.test(ins) ? ins : ' ' + ins;
+        const re = new RegExp(`${escRe(op.a)}(\\s+)${escRe(op.b)}`);
+        let target = 'fullText';
+        if (!re.test(f.fullText)) { if (re.test(f.preamble)) target = 'preamble'; else { ok = false; break; } }
+        f[target] = f[target].replace(re, `${op.a}${glue}$1${op.b}`);
+        break;
+      }
+      case 'replaceAll': {
+        let count = 0;
+        for (const field of op.scope) for (const from of op.from) {
+          const word = /^\w.*\w$/.test(from);
+          const re = new RegExp((word ? '\\b' : '') + escRe(from) + (word ? '\\b' : ''), 'gi');
+          f[field] = f[field].replace(re, match => { count++; return matchCase(match, op.to); });
+        }
+        if (!count) ok = false;
+        break;
+      }
+      case 'prependPreamble': {
+        // Set as a note, like a content-warning note. "After the content
+        // warning" puts it after any such note already at the top.
+        const note = `*${op.text.trim()}*`;
+        const paras = f.preamble ? f.preamble.split('\n\n') : [];
+        const at = op.afterWarning ? paras.findIndex(p => !/^\*[^*].*\*$/s.test(p)) : 0;
+        paras.splice(at === -1 ? paras.length : at, 0, note);
+        f.preamble = paras.join('\n\n');
+        break;
+      }
+      case 'replaceOnce': {
+        if (!f[op.field].includes(op.from)) { ok = false; break; }
+        f[op.field] = f[op.field].replace(op.from, op.to);
+        break;
+      }
+      default:
+        ok = false;
+    }
+    if (!ok) failed.push(op.raw);
+  }
+  return { fields: f, failed };
+}
+
+const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// Keep a capital where the replaced word had one at the start of a sentence.
+const matchCase = (orig, rep) => /^[A-Z]/.test(orig) && /^[a-z]/.test(rep) ? rep[0].toUpperCase() + rep.slice(1) : rep;
+
+function amendmentQuestions(m) {
+  const qs = [];
+  m.amendments.forEach((a, k) => {
+    if (a.outcome === 'Failed') return; // nothing to do; listed under Amendments
+    const q = { id: `amend-${k}`, kind: 'amendment', amendIdx: k, answer: null };
+    refreshAmendmentQuestion(m, q);
+    qs.push(q);
+  });
+  return qs;
+}
+
+// Text, preview and choices depend on the motion as it stands, which earlier
+// answers may have changed (moving a content-warning note into the
+// preamble, say), so they are rebuilt whenever an open question is shown.
+function refreshAmendmentQuestion(m, q) {
+  const a = m.amendments[q.amendIdx];
+  if (!a) return q;
+  const who = [a.mover, a.seconder].filter(Boolean).join(' / ');
+  const label = `Amendment #${a.num}${a.target && a.target !== m.id ? ` (headed “to Motion ${a.target}”)` : ''}${a.movedFrom ? ` (printed under ${a.movedFrom})` : ''}${who ? ` (${who})` : ''}`;
+  const detail = [a.headingLine, ...a.fullText.split('\n'), ...(a.outcomeLines.length ? ['…', ...a.outcomeLines] : []), ...(a.invalidNote ? [a.invalidNote] : [])];
+  const { fields, failed } = applyOps(m, a.ops);
+  const preview = ['title', 'preamble', 'fullText'].filter(f => fields[f] !== m[f]).map(f => ({ field: f, before: m[f], after: fields[f] }));
+  const canApply = a.ops.length && !a.ops.some(o => o.kind === 'manual');
+
+  if (!a.outcome || a.outcome === 'Unclear') {
+    Object.assign(q, {
+      text: `${label}: I can't tell whether it passed${a.outcome === 'Unclear' ? ' (the minutes say both)' : ''}. Did it?`,
+      detail, preview,
+      choices: [
+        ...(canApply && !failed.length && preview.length ? [{ label: 'It passed: apply it', action: { amend: q.amendIdx, amendOutcome: [q.amendIdx, 'Passed'] } }] : []),
+        { label: "It passed: I've applied it by hand", action: { amendOutcome: [q.amendIdx, 'Passed'] } },
+        { label: 'It failed', action: { amendOutcome: [q.amendIdx, 'Failed'] } },
+      ],
+    });
+    return q;
+  }
+  const how = a.friendly ? 'was taken as friendly' : 'passed';
+  if (!failed.length && preview.length) {
+    Object.assign(q, {
+      text: `${label} ${how}. Apply it to the text? Check the preview: the register records the motion as passed.`,
+      detail, preview,
+      choices: [{ label: 'Apply it', action: { amend: q.amendIdx } }, { label: "I'll apply it by hand", action: {} }],
+    });
   } else {
-    // Can't split cleanly — parse whole block and share it
-    const parsed = parseMotionBlock(lines, text, []);
-    for (let i = 0; i < ids.length; i++) {
-      sections.push(parsed);
+    const none = failed.length === a.ops.length || !preview.length;
+    Object.assign(q, {
+      text: `${label} ${how}, but ${none ? "I can't apply it automatically" : `I can apply only part of it (${failed.length === 1 ? "1 instruction below isn't done" : `${failed.length} instructions below aren't done`})`}. Edit the text by hand, then confirm.`,
+      detail: [...detail, ...(failed.length ? ['Not applied automatically:', ...failed] : [])],
+      preview,
+      choices: [
+        ...(preview.length ? [{ label: 'Apply what you can, then I’ll finish by hand', action: { amend: q.amendIdx } }] : []),
+        { label: "I've applied it by hand", action: {} },
+      ],
+    });
+  }
+  return q;
+}
+
+// ── Published minutes ──
+// ANUSA's WordPress media library lists every uploaded PDF. Find this
+// meeting's minutes there and offer the URL, rather than leave it blank.
+async function findPublishedMinutes(log) {
+  const m = (state.meeting.name || '').match(/SRC (\d+), (\d{4})/);
+  if (!m || state.meeting.minutesUrl || typeof fetch !== 'function') return;
+  const [, num, year] = m;
+  let found = [];
+  try {
+    const url = `https://anusa.com.au/wp-json/wp/v2/media?search=SRC-${num}&per_page=50&_fields=source_url,date`;
+    const res = await Promise.race([fetch(url), new Promise((_, rej) => setTimeout(() => rej(new Error('timed out')), 8000))]);
+    const items = await res.json();
+    // The year in the file name wins; the upload folder's year is only a
+    // fallback (last year's SRC 7 is often uploaded in January).
+    const yearOf = u => {
+      const inName = u.split('/').pop().match(/20\d\d/);
+      return inName ? inName[0] : (u.match(/uploads\/(20\d\d)/) || [])[1];
+    };
+    found = items.map(i => i.source_url).filter(u =>
+      /\.pdf$/i.test(u) && new RegExp(`SRC-?${num}(?!\\d)`, 'i').test(u) && /minute/i.test(u) && yearOf(u) === year);
+  } catch (e) {
+    log.push({ cls: 'warn', msg: `Couldn't reach anusa.com.au to find the published minutes (${e.message})` });
+    return;
+  }
+  const qs = (state.meeting.questions ||= []);
+  const pageNote = 'Check the page numbers still point at the right motions if the published file differs from yours.';
+  if (found.length) {
+    log.push({ cls: 'ok', msg: `Published minutes found: ${found[0]}` });
+    qs.push({ id: 'minutesUrl', kind: 'meeting',
+      text: `The minutes appear to be published on anusa.com.au. Use ${found.length === 1 ? 'this' : 'one of these'} as the Minutes URL? ${pageNote}`,
+      detail: found, choices: [
+        ...found.slice(0, 3).map(u => ({ label: `Use …${u.slice(-40)}`, action: { setMeeting: { minutesUrl: u } } })),
+        { label: "I'll fill it in myself", action: {} },
+      ], answer: null });
+  } else {
+    log.push({ cls: 'warn', msg: 'No published minutes found on anusa.com.au yet' });
+    qs.push({ id: 'minutesUrl', kind: 'meeting',
+      text: 'These minutes aren’t on anusa.com.au yet, so there’s no Minutes URL. The register links every motion to its source: hold off publishing until they are, or paste the URL in above when it exists.',
+      detail: [], choices: [{ label: 'Understood: leave it empty for now', action: {} }], answer: null });
+  }
+}
+
+// ── Answering questions ──
+const BLOC_SHARED = ['mover', 'seconder', 'status'];
+
+function openQuestionCount() {
+  const mq = (state.meeting.questions || []).filter(q => q.answer == null).length;
+  return mq + state.motions.reduce((n, m) => n + (m.questions || []).filter(q => q.answer == null).length, 0);
+}
+
+function answerQuestion(owner, motionIdx, q, choiceIdx) {
+  // Changing an answer first undoes the previous one.
+  if (q.undo) {
+    for (const [i, field, old] of q.undo) {
+      if (field.startsWith('amend:')) state.motions[i].amendments[+field.slice(6)].outcome = old;
+      else if (field.startsWith('meeting:')) state.meeting[field.slice(8)] = old;
+      else state.motions[i][field] = old;
     }
   }
+  q.undo = [];
+  q.answer = choiceIdx;
+  if (choiceIdx == null) return;
+  const action = q.choices[choiceIdx].action || {};
+  const set = (i, field, value) => { q.undo.push([i, field, state.motions[i][field]]); state.motions[i][field] = value; };
 
-  return sections;
+  if (action.setMeeting) {
+    for (const [field, value] of Object.entries(action.setMeeting)) {
+      q.undo.push([-1, 'meeting:' + field, state.meeting[field]]);
+      state.meeting[field] = value;
+    }
+  }
+  if (action.set) {
+    for (const [field, value] of Object.entries(action.set)) {
+      set(motionIdx, field, value);
+      const m = state.motions[motionIdx];
+      if (BLOC_SHARED.includes(field) && m.bloc) {
+        state.motions.forEach((s, j) => { if (j !== motionIdx && s.bloc === m.bloc) set(j, field, value); });
+      }
+    }
+  }
+  if (action.amend !== undefined) {
+    const m = state.motions[motionIdx];
+    const { fields } = applyOps(m, m.amendments[action.amend].ops);
+    for (const f of ['title', 'preamble', 'fullText']) if (fields[f] !== m[f]) set(motionIdx, f, fields[f]);
+  }
+  if (action.amendOutcome) {
+    const [k, outcome] = action.amendOutcome;
+    const a = state.motions[motionIdx].amendments[k];
+    q.undo.push([motionIdx, 'amend:' + k, a.outcome]);
+    a.outcome = outcome; a.passed = outcome === 'Passed';
+  }
+}
+
+// Test hook: answer every open question with its first choice.
+window.__answerAll = function() {
+  state.motions.forEach((m, i) => (m.questions || []).forEach(q => {
+    if (q.answer != null) return;
+    if (q.kind === 'amendment') refreshAmendmentQuestion(m, q);
+    answerQuestion('m', i, q, 0);
+  }));
+  (state.meeting.questions || []).forEach(q => { if (q.answer == null) answerQuestion('meeting', -1, q, 0); });
+};
+
+// Word-level preview of a change: each changed run of words with a few words
+// of context either side, so a "replace all" shows every replacement.
+function diffHtml(before, after) {
+  const a = (before || '').split(/(\s+)/), b = (after || '').split(/(\s+)/);
+  // Trim the common ends, then diff what's left by longest common subsequence.
+  let p = 0; while (p < a.length && p < b.length && a[p] === b[p]) p++;
+  let s = 0; while (s < a.length - p && s < b.length - p && a[a.length - 1 - s] === b[b.length - 1 - s]) s++;
+  const A = a.slice(p, a.length - s), B = b.slice(p, b.length - s);
+  let ops; // [type, token]: '=' same, '-' removed, '+' added
+  if (A.length * B.length > 4e6) {
+    ops = [...A.map(t => ['-', t]), ...B.map(t => ['+', t])];
+  } else {
+    const L = Array.from({ length: A.length + 1 }, () => new Uint32Array(B.length + 1));
+    for (let i = A.length - 1; i >= 0; i--) for (let j = B.length - 1; j >= 0; j--)
+      L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    ops = [];
+    let i = 0, j = 0;
+    while (i < A.length || j < B.length) {
+      if (i < A.length && j < B.length && A[i] === B[j]) { ops.push(['=', A[i]]); i++; j++; }
+      else if (i < A.length && (j === B.length || L[i + 1][j] >= L[i][j + 1])) ops.push(['-', A[i++]]);
+      else ops.push(['+', B[j++]]);
+    }
+  }
+  ops = [...a.slice(0, p).map(t => ['=', t]), ...ops, ...b.slice(b.length - s).map(t => ['=', t])];
+  const CTX = 12; // tokens (words and spaces) of context
+  const changed = ops.map(([t]) => t !== '=');
+  const keep = ops.map((_, k) => changed.slice(Math.max(0, k - CTX), k + CTX + 1).some(Boolean));
+  let html = '', gap = false;
+  ops.forEach(([t, tok], k) => {
+    if (!keep[k]) { if (!gap && html) html += ' … '; gap = true; return; }
+    if (gap && !html) html += '… ';
+    gap = false;
+    html += t === '=' ? esc(tok) : t === '-' ? `<del>${esc(tok)}</del>` : `<ins>${esc(tok)}</ins>`;
+  });
+  if (gap) html += ' …';
+  return html.replace(/<\/del><del>/g, '').replace(/<\/ins><ins>/g, '');
+}
+
+const FIELD_LABELS = { title: 'Title', contentWarning: 'Content warning', preamble: 'Preamble', fullText: 'Motion text' };
+
+function renderQuestions(list, owner, motionIdx) {
+  const wrap = document.createElement('div');
+  wrap.className = 'questions';
+  list.forEach((q, qi) => {
+    if (q.kind === 'amendment' && q.answer == null && motionIdx >= 0) refreshAmendmentQuestion(state.motions[motionIdx], q);
+    const el = document.createElement('div');
+    el.className = 'question' + (q.answer != null ? ' answered' : '');
+    const detail = (q.detail || []).length ? `<blockquote>${q.detail.map(d => esc(d)).join('<br>')}</blockquote>` : '';
+    const preview = (q.preview || []).length && q.answer == null
+      ? q.preview.map(p => `<div class="q-preview"><span class="q-field">${esc(FIELD_LABELS[p.field] || p.field)}</span> ${diffHtml(p.before, p.after)}</div>`).join('') : '';
+    el.innerHTML = `
+      <div class="q-text">${q.answer != null ? '✓ ' : '? '}${esc(q.text)}</div>
+      ${q.answer == null ? detail + preview : `<div class="q-answer">Answer: ${esc(q.choices[q.answer].label)} <button class="btn-link" data-change>Change</button></div>`}
+      ${q.answer == null ? `<div class="q-choices">${q.choices.map((c, ci) => `<button class="btn btn-sm ${ci === 0 ? 'btn-primary' : 'btn-secondary'}" data-choice="${ci}">${esc(c.label)}</button>`).join('')}</div>` : ''}
+    `;
+    el.querySelectorAll('[data-choice]').forEach(btn => btn.addEventListener('click', e => {
+      e.stopPropagation();
+      answerQuestion(owner, motionIdx, q, +btn.dataset.choice);
+      autoSave(); renderReview();
+    }));
+    el.querySelector('[data-change]')?.addEventListener('click', e => {
+      e.stopPropagation();
+      answerQuestion(owner, motionIdx, q, null);
+      autoSave(); renderReview();
+    });
+    wrap.appendChild(el);
+  });
+  return wrap;
 }
 
 // ── Step 3: Review rendering ──
@@ -1566,8 +2414,8 @@ function renderReview() {
   document.getElementById('meta-duration').value = state.meeting.duration;
   document.getElementById('meta-url').value = state.meeting.minutesUrl;
 
-  // Bind metadata fields to state + auto-save
-  ['meta-name', 'meta-date', 'meta-location', 'meta-duration', 'meta-url'].forEach(id => {
+  // Bind metadata fields to state + auto-save (once: renderReview re-runs on every answer)
+  if (!renderReview.bound) ['meta-name', 'meta-date', 'meta-location', 'meta-duration', 'meta-url'].forEach(id => {
     document.getElementById(id).addEventListener('input', () => {
       state.meeting.name = document.getElementById('meta-name').value;
       state.meeting.date = document.getElementById('meta-date').value;
@@ -1577,6 +2425,7 @@ function renderReview() {
       autoSave();
     });
   });
+  renderReview.bound = true;
 
   // Highlight empty metadata fields
   ['meta-name', 'meta-date', 'meta-location', 'meta-duration'].forEach(id => {
@@ -1584,9 +2433,17 @@ function renderReview() {
     el.closest('.field').classList.toggle('warn', !el.value);
   });
 
+  // Meeting-level questions
+  const metaCard = document.getElementById('metadata-card');
+  metaCard.querySelector('.questions')?.remove();
+  if ((state.meeting.questions || []).length) metaCard.appendChild(renderQuestions(state.meeting.questions, 'meeting', -1));
+
   // Stats
   const statsBar = document.getElementById('stats-bar');
-  statsBar.textContent = `${state.motions.length} motions extracted`;
+  const openQs = openQuestionCount();
+  statsBar.innerHTML = `${state.motions.length} motions extracted` + (openQs
+    ? ` · <strong class="q-count">${openQs} question${openQs === 1 ? '' : 's'} to answer before export</strong>`
+    : ' · <span class="q-done">all questions answered</span>');
 
   // Count motions with incomplete data
   const requiredFields = ['mover', 'seconder', 'status', 'preamble', 'fullText'];
@@ -1611,6 +2468,9 @@ function renderReview() {
   });
 }
 
+// Cards the reviewer has opened stay open across re-renders.
+const openCards = new Set();
+
 function createMotionCard(motion, idx) {
   const card = document.createElement('div');
   card.className = 'motion-card';
@@ -1621,21 +2481,29 @@ function createMotionCard(motion, idx) {
   const hasWarning = missingFields.length > 0;
   const blocTag = motion.bloc ? `<span style="display:inline-block;background:#e0e7ff;color:#3730a3;font-size:0.72rem;font-weight:600;padding:2px 8px;border-radius:10px;margin-left:8px;">${esc(motion.bloc)}</span>` : '';
   const warningIcon = hasWarning ? `<span style="color:var(--red);margin-left:8px;font-size:0.85rem;" title="Missing: ${missingFields.join(', ')}">⚠</span>` : '';
+  const qs = motion.questions || [];
+  const openQ = qs.filter(q => q.answer == null).length;
+  const qTag = qs.length ? `<span class="q-badge ${openQ ? '' : 'done'}">${openQ ? `${openQ} question${openQ === 1 ? '' : 's'}` : '✓ answered'}</span>` : '';
 
   const header = document.createElement('div');
   header.className = 'motion-header';
   header.innerHTML = `
-    <h4>Motion ${esc(motion.id)}: ${esc(motion.title || '(untitled)')}${warningIcon}${blocTag}</h4>
+    <h4>Motion ${esc(motion.id)}: ${esc(motion.title || '(untitled)')}${warningIcon}${blocTag}${qTag}</h4>
     <span class="toggle">&#9660;</span>
   `;
+  const key = `${motion.id}|${idx}`;
+  const startOpen = openCards.has(key) || (openQ > 0 && !openCards.has('closed:' + key));
   header.onclick = () => {
     const body = card.querySelector('.motion-body');
-    body.classList.toggle('open');
-    header.querySelector('.toggle').classList.toggle('open');
+    const nowOpen = body.classList.toggle('open');
+    header.querySelector('.toggle').classList.toggle('open', nowOpen);
+    if (nowOpen) { openCards.add(key); openCards.delete('closed:' + key); }
+    else { openCards.delete(key); openCards.add('closed:' + key); }
   };
 
   const body = document.createElement('div');
-  body.className = 'motion-body';
+  body.className = 'motion-body' + (startOpen ? ' open' : '');
+  if (startOpen) header.querySelector('.toggle').classList.add('open');
 
   const statusClass = !motion.status ? 'warn' : '';
   const preambleClass = !motion.preamble ? 'warn' : '';
@@ -1682,6 +2550,13 @@ function createMotionCard(motion, idx) {
 
   card.appendChild(header);
   card.appendChild(body);
+  if (qs.length) body.prepend(renderQuestions(qs, 'm', idx));
+  if (motion.outcomeLine) {
+    const o = document.createElement('div');
+    o.className = 'outcome-line';
+    o.textContent = `Outcome in the minutes: “${motion.outcomeLine}”`;
+    body.querySelector('.field-row-3').after(o);
+  }
 
   // Render amendments
   const amendList = body.querySelector('.amendments-list');
@@ -1914,6 +2789,13 @@ document.addEventListener('keydown', (e) => {
 
 // ── Step 4: Export ──
 window.doExport = async function() {
+  const open = openQuestionCount();
+  if (open) {
+    alert(`${open} question${open === 1 ? ' is' : 's are'} still unanswered. Answer ${open === 1 ? 'it' : 'them'} before exporting: an unanswered question usually means the text isn't yet as passed.`);
+    goToStep(3);
+    document.querySelector('.question:not(.answered)')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
   // Sync metadata from form
   state.meeting.name = document.getElementById('meta-name').value;
   state.meeting.date = document.getElementById('meta-date').value;
@@ -1936,13 +2818,23 @@ window.doExport = async function() {
   // passed are exported, and amendments are not — preamble/fullText must
   // already hold the text as passed. Amendments stay in the review UI so the
   // operator can work that text out.
+  const { motions, skipped } = exportMotions();
+  rememberNames(motions.flatMap(m => [m.mover, m.seconder]));
+  for (const motionData of motions) files[`${motionData.id}.js`] = formatExport(motionData);
+
+  state.generatedFiles = files;
+  await finishExport(files, skipped);
+};
+
+// The data objects export writes: passed motions only, fields in register order.
+function exportMotions() {
+  const motions = [];
   const skipped = [];
   for (const motion of state.motions) {
     if (motion.status !== 'Passed') {
       skipped.push(`${motion.id} (${motion.status || 'no outcome recorded'})`);
       continue;
     }
-    const filename = `${motion.id}.js`;
     const motionData = {
       id: motion.id,
       title: motion.title,
@@ -1968,10 +2860,15 @@ window.doExport = async function() {
     if (motion.bloc) {
       motionData.bloc = motion.bloc;
     }
-    files[filename] = formatExport(motionData);
+    motions.push(motionData);
   }
+  return { motions, skipped };
+}
+window.__exportMotions = () => exportMotions().motions;
+// For tests of the amendment engine.
+window.__amendments = { parseAmendmentOps, applyOps };
 
-  state.generatedFiles = files;
+async function finishExport(files, skipped) {
 
   // Generate ZIP
   const JSZip = window.JSZip;

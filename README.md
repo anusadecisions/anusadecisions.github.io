@@ -127,18 +127,27 @@ diverge from the minutes it links to.
    <https://anusadecisions.github.io/tools/minutes-converter.html>, or open
    `tools/minutes-converter.html` directly in a browser (no build step). The
    PDF is read in the browser and is not uploaded anywhere. A saved draft
-   belongs to the address it was started at, so pick one and stay with it. Keep the `.docx` to hand if there is one: the
-   PDF can lack hyperlinks the document had.
-2. **Answer every question.** The converter turns anything it can't settle into
-   a question on the motion's card: a missing outcome, an amendment to apply,
-   a first-name-only mover, a content warning that runs on, lines from the
-   minutes that landed in no field, and the minutes URL (looked up on
-   anusa.com.au; if the minutes aren't published yet, hold off). Amendments that passed are applied for you
-   when their wording is a pattern it knows ("Strike action item 5 and replace
-   with …", "Replace all instances of … with …", "Amend action point 6(a) to
-   read …", "Add … between … and …"), with a word-by-word preview; anything
-   else it asks you to apply by hand. Export stays blocked until every question
-   has an answer, and an answer can be changed (and its edit undone) later.
+   belongs to the address it was started at, so pick one and stay with it.
+   Keep the `.docx` to hand if there is one: the PDF can lack hyperlinks the
+   document had.
+2. **Answer the questions at the top of the Review step.** Anything the
+   minutes leave unclear is asked there, in one list, in plain words: whether a
+   motion passed when no outcome is recorded, who a first-name-only mover is
+   (type the name in the question), whether a note should move out of a content
+   warning, where stray lines belong, and which link is the published minutes
+   (looked up on anusa.com.au; if they aren't published yet, export and add the
+   link later). Each question quotes the minutes it is about and links to the
+   page. Export stays blocked until every question has an answer, and any
+   answer can be changed later, which undoes its edit.
+   **Amendments that clearly passed are applied without asking** and listed
+   under "Applied for you" with a word-by-word preview and an Undo. That covers
+   the wordings it knows: "Strike action item 5 and replace with …", "Strike
+   all and replace with as below", "Replace all instances of … with …", "Amend
+   action point 6(a) to read …", "Add … between … and …", adding or removing
+   the last point. It asks first when the outcome isn't clear or when applying
+   it renumbers other points, and for a wording it doesn't know it gives you
+   the text to edit in the question itself. Check each applied change: the
+   register records the motion as passed.
 3. Review the fields anyway, then export. Only passed motions are exported.
 4. Drop the files into `data/decisions/<year>/<date>/`.
 5. Verify against the source before pushing — see below.

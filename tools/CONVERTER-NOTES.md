@@ -10,8 +10,9 @@ question with its first (recommended) choice and compares the export with
 |---|---|
 | Before | 615 / 774 (79%) |
 | After | 746 / 774 (96%) |
+| After the amendment work of 18 Nov | 748 / 774 (97%) |
 
-All 28 remaining differences are in SRC 1–4. Most come from `data/` itself:
+All 26 remaining differences are in SRC 1–4. Most come from `data/` itself:
 hand edits the PDF doesn't support, or small slips in `data/`. Both are listed
 below. SRC 5–7 match exactly, but those drafts were themselves made with the
 converter, so that's a consistency check rather than an independent one.
@@ -33,7 +34,12 @@ was the motion as moved, not as passed. Now:
   - "Both amendments taken as friendly".
 
   Speeches ("Against (Katie): …") are ignored.
-- **Instructions applied automatically**, with a word-level preview to accept:
+- **Applied without asking** when the amendment clearly passed (or was taken
+  as friendly) and every instruction applies cleanly. The change is listed
+  under "Applied for you" with a word-level preview and an Undo, which turns it
+  back into a question. The converter still asks first when the outcome is
+  missing or contradicted, or when applying it renumbers other points.
+- **Instructions it can apply:**
 
   | Instruction | Example |
   |---|---|
@@ -42,44 +48,60 @@ was the motion as moved, not as passed. Now:
   | Add an item at the end | "Add action point 4 that reads “…”" |
   | Insert between two words | "Add “, Bruce Pan, …,” between “Ellwood” and “and”" |
   | Remove the last item | "Remove the last action point" |
+  | Add or remove an item mid-list | "Add action point 2 that reads “…”", "Strike action point 3": later points are renumbered, and the reviewer is asked to confirm |
+  | Replace the whole motion | "Strike all and replace with as below": the replacement printed after the Mover line becomes the preamble and text |
   | Replace a term throughout | "Replace all instances/uses of “A” (, “B”) with “C”" (title only when the instruction mentions it; preamble only when it names only the preamble) |
   | Replace one passage | "Replace in the preamble, “A” with “B”" (nested quotes allowed) |
   | Add a note to the preamble | "Add to the preamble, after the content warning, “…”" |
 
   Targeted edits are applied before global replacements, so a "replace all"
   can't consume the words a later instruction quotes.
-- **Hand edits.** Anything else ("Strike all and replace with as below",
-  inserting mid-list, which would need renumbering) is shown to the reviewer to
-  apply by hand.
+- **A note on the content-warning line.** "Replace in the preamble, “A” with
+  “B”" where A is printed on the warning line: A leaves the warning and B
+  becomes a note at the top of the preamble.
+- **Hand edits.** For a wording it doesn't know, the question holds the
+  preamble and motion text to edit in place. If only some instructions apply,
+  those are applied and the reviewer is asked to finish the rest.
+- **Where an amendment's text ends.** At its Mover line, or, when none is
+  printed (a friendly amendment), at its outcome or the first speech, so the
+  debate that follows is no longer read as part of the amendment.
 - **Amendments printed under the wrong motion.** In a bloc debate an amendment
   can appear under a different motion from the one it amends ("to Motion 6.3"
-  printed under 6.11). If its instructions fit the named motion, it's moved
-  there.
+  printed under 6.11). If its instructions fit the named motion and not the
+  one it is printed under, it's moved there. If they fit both (SRC 1 7.8's
+  whole replacement, headed "to Motion 7.9"), the heading is taken as the slip.
 
-Across SRC 1–7, every amendment's outcome is now read correctly. Every passed
-amendment applies automatically except one: SRC 1 7.8's "strike all and
-replace". Two applied amendments still differ from `data/`, because `data/`
-smoothed the literal result:
+Across SRC 1–7, every amendment's outcome is read correctly and every passed
+amendment applies automatically. Two applied amendments still differ from
+`data/`, because `data/` smoothed the literal result:
 
 - SRC 1 7.5 reads "women people" where `data/` has "women".
 - SRC 2 7.4: `data/` adds a full stop that isn't in the minutes.
 
 ## Questions instead of guesses
 
-Anything uncertain becomes a question on the motion's card. Export is blocked
-until every question has an answer, and a changed answer undoes its edit. The
+Anything uncertain becomes a question. All of them sit in one list at the top
+of the Review step, in the order of the minutes, each with the lines it is
+about, links to the page and the motion, and buttons that do what they say.
+Where an answer needs typing (a name, a link, a closing time) the box is in
+the question. Answering moves on to the next open question. Export is blocked
+until every question has an answer, and a changed answer undoes its edit. Over
+SRC 1–7 the reviewer is asked 14 questions, down from 24, because clear
+amendments no longer ask (plus the minutes link, once per meeting). The
 questions are:
 
 - **No outcome recorded.** For example SRC 1 7.3: "Did it pass?"
-- **An amendment to apply,** with the preview, or to apply by hand.
 - **An amendment whose outcome is unclear,** or contradicted in the minutes.
+- **An amendment that needs a hand:** one that renumbers points, or whose
+  wording isn't known.
 - **A mover or seconder given only as a first name** ("Liv", "Carter"),
   offering the full names found in the minutes or confirmed in earlier
   conversions.
 - **A content warning that runs on** into a definition, offering to move the
   rest to the preamble.
-- **Lines printed under the motion that landed in no field.** Procedural notes
-  such as "cedes the chair" and conflicts of interest are ignored.
+- **Lines printed under the motion that landed in no field,** with buttons to
+  add them to the preamble or the motion text, or leave them out. Procedural
+  notes such as "cedes the chair" and conflicts of interest are ignored.
 - **The minutes URL.** The converter searches ANUSA's WordPress media
   library and offers the published PDF's URL. If the minutes aren't up yet, it
   says so and asks you to hold off publishing.
@@ -139,5 +161,6 @@ These are in addition to the three already raised (SRC 1 7.3's outcome, SRC 4
 ## Not done
 
 - **Reading the `.docx`.** It would bring back the hyperlinks.
-- **Inserting or removing items mid-list.** That needs renumbering and is left
-  to the reviewer.
+- **Cross-references after renumbering.** When an amendment renumbers points,
+  text elsewhere that cites a point by number ("action three (3)") is not
+  updated. The reviewer is told which points moved.

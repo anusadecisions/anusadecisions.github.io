@@ -4,8 +4,9 @@
 //
 // Runs the converter's own script headlessly (jsdom + pdf.js 4.4.168, the
 // version the page loads) on every "ANUSA SRC <n> <year> - Minutes.pdf" in
-// the folder, answers each review question with its first (recommended)
-// choice, and compares the export with the matching folder in data/.
+// the folder, answers each review question with its suggested choice (a
+// question that needs typing gets its fallback), and compares the export with
+// the matching folder in data/.
 // Meetings with no folder in data/ are converted and their questions listed.
 //
 // Some differences are expected: data/ holds hand edits the minutes don't
@@ -53,15 +54,18 @@ for (const { f } of files) {
   await w.__handleFile({ name: f, type: 'application/pdf', arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) });
 
   const s = w.state;
+  // Amendments that clearly passed are applied without asking; the rest of
+  // the list is what a reviewer would be asked.
+  const applied = s.motions.reduce((n, m) => n + (m.questions || []).filter(q => q.auto).length, 0);
   const questions = [
     ...(s.meeting.questions || []).map(q => `meeting: ${q.text}`),
-    ...s.motions.flatMap(m => (m.questions || []).map(q => `${m.id}: ${q.text}`)),
+    ...s.motions.flatMap(m => (m.questions || []).filter(q => q.answer == null).map(q => `${m.id}: ${q.text}`)),
   ];
   w.__answerAll();
   const out = w.__exportMotions();
 
   const goldDir = path.join(root, 'data', 'decisions', (s.meeting.date || '').slice(0, 4), s.meeting.date || '-');
-  console.log(`\n${s.meeting.name || f}  (${s.meeting.date}, ${s.motions.length} motions, ${questions.length} questions)`);
+  console.log(`\n${s.meeting.name || f}  (${s.meeting.date}, ${s.motions.length} motions, ${questions.length} question${questions.length === 1 ? '' : 's'}, ${applied} amendment${applied === 1 ? '' : 's'} applied)`);
   if (verbose) for (const q of questions) console.log(`  ? ${q}`);
   if (!fs.existsSync(goldDir)) { console.log('  no data/ folder for this meeting: nothing to compare'); w.close(); continue; }
 

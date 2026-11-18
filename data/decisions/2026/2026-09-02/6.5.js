@@ -1,0 +1,11 @@
+export default {
+  "id": "6.5",
+  "title": "More Student Money in the Student Union’s Hands",
+  "preamble": "On Monday 24 August, ANU sent out its 2026 SSAF survey. Every year full-time students pay $373 to the University to fund student services and amenities. This money is then distributed to various organisations, including ANUSA. SSAF is our primary source of income, and funds everything that ANUSA does, from free legal services to students, to supporting clubs, to cost of living support.\n\nWhile these surveys are important every year, this year it is more critical than ever. ANU provides SSAF to ANUSA (and most other organisations) in three year deals, and those deals are set to expire this year. As ANUSA prepares to go into SSAF negotiations, it is more important than ever that the university knows how important a properly funded student union is to every student across this campus. This is also an opportunity to make clear that students on this campus believe that student money belongs in student hands. This data will also likely inform a governance review and changes to the Student Services Council that have been flagged for next year. Having data which strongly shows that students believe SSAF should go to organisations like ANUSA will give the next executive something to point to stop the university from potentially increasing the amount of SSAF allocated directly to university departments.\n\nANUSA has begun a SSAF Survey social media campaign to encourage students to fill in this survey and make their voices heard. The campaign will highlight many of the different aspects of ANUSAs work, from services, to advocacy, to the fun social events that we run and support.",
+  "fullText": "1. The ANUSA SRC endorses the SSAF Survey Campaign.\n2. The ANUSA SRC encourages every single student to fill in the SSAF survey.\n3. The ANUSA SRC encourages all elected representatives to share the SSAF Survey Campaign reels, and to talk to the broader student community and make sure every student on campus knows about the SSAF survey and why it matters.",
+  "mover": "Eloisa Belmar Osborn",
+  "seconder": "Tom Hughes",
+  "minutesPage": 18,
+  "type": "Motion",
+  "status": "Passed"
+};

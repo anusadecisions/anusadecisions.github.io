@@ -103,8 +103,16 @@ questions are:
   add them to the preamble or the motion text, or leave them out. Procedural
   notes such as "cedes the chair" and conflicts of interest are ignored.
 - **The minutes URL.** The converter searches ANUSA's WordPress media
-  library and offers the published PDF's URL. If the minutes aren't up yet, it
-  says so and asks you to hold off publishing.
+  library and offers the published PDF's URL, with its upload date. A file
+  whose name gives a year must give the meeting's year. A file whose name
+  gives none ("ANUSA-SRC-3-Minutes.pdf") must have been uploaded after the
+  meeting and within about 11 months, so last year's SRC 7 uploaded in
+  January isn't offered for this year's. If the minutes aren't up yet, it says
+  so; the link can be added to `_meeting.js` later. The lookup runs again when
+  the meeting's name or date is corrected.
+- **A heading from another year.** When the heading's year and the meeting's
+  date disagree, it asks which is right. When the heading can't be read as
+  "SRC n, yyyy", it asks for the name.
 - **A meeting close time that wasn't found.**
 
 ## Parsing fixes
@@ -141,7 +149,9 @@ questions are:
   PDF prints as plain text. Only the `.docx` has those links.
 - **Names the minutes never give in full.** For example "Katie" in SRC 2 and
   "Liv" in SRC 3–4. These are asked about. Names confirmed at export are
-  remembered in that browser for next time.
+  remembered in that browser for later meetings of the same year only, since
+  the council changes every year; names found in the minutes are offered
+  first. (A list saved before this change counts as 2026.)
 - **SRC 3 7.10's "●" bullets.** They become a `-` list, where `data/` kept the
   "●" characters as text.
 

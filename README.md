@@ -138,7 +138,9 @@ diverge from the minutes it links to.
    (looked up on anusa.com.au; if they aren't published yet, export and add the
    link later). Each question quotes the minutes it is about and links to the
    page. Export stays blocked until every question has an answer, and any
-   answer can be changed later, which undoes its edit.
+   answer can be changed later, which undoes its edit. If the heading's year
+   and the meeting's date disagree, it asks which is right: minutes typed over
+   last year's often keep last year's heading.
    **Amendments that clearly passed are applied without asking** and listed
    under "Applied for you" with a word-by-word preview and an Undo. That covers
    the wordings it knows: "Strike action item 5 and replace with …", "Strike
@@ -174,7 +176,11 @@ lacks, full names the minutes never give). Watch the total, and read the diffs.
 Run `npm run check` first. It catches the structural mistakes: a file that
 doesn't load, an id that doesn't match its file name, a status other than
 Passed, list indentation that isn't in steps of four, a one-member bloc, an
-empty `minutesUrl`. CI runs it too and will not deploy while it reports errors.
+empty `minutesUrl`. It also catches a meeting carried over from last year's
+template: a name whose year isn't the meeting's (`SRC 1, 2026` dated 2027), and
+two meetings with the same name or the same `minutesUrl`. It warns when the
+minutes file name gives a different year or SRC number. CI runs it too and will
+not deploy while it reports errors.
 It can't tell whether the text is right, so the rest is still by hand.
 
 Worth doing before anything goes public:

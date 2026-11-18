@@ -22,6 +22,9 @@ const INVISIBLE = new RegExp('[' + [0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x20
 const errors = [];
 const warnings = [];
 const visible = (name) => !name.startsWith('.');
+// Across all meetings: name or minutesUrl -> the meetings that use it.
+const seenNames = new Map();
+const seenUrls = new Map();
 let motionCount = 0;
 let meetingCount = 0;
 
@@ -48,7 +51,12 @@ for (const year of fs.readdirSync(base).filter(visible).sort()) {
       catch (e) { err(file, `does not load: ${e.message}`); continue; }
       if (!data || typeof data !== 'object') { err(file, 'has no default export object'); continue; }
 
-      if (file === '_meeting.js') checkMeeting(data, date, m => err(file, m), m => warn(file, m));
+      if (file === '_meeting.js') {
+        checkMeeting(data, date, m => err(file, m), m => warn(file, m));
+        for (const [seen, v] of [[seenNames, data.name], [seenUrls, data.minutesUrl]]) {
+          if (v) seen.set(v, [...(seen.get(v) || []), rel]);
+        }
+      }
       else { motionCount++; motions.push(data); checkMotion(data, file, m => err(file, m), m => warn(file, m)); }
     }
     checkBlocs(motions, rel);
@@ -60,6 +68,17 @@ function checkMeeting(m, date, err, warn) {
   for (const k of Object.keys(m)) if (!MEETING_KEYS.includes(k)) warn(`unknown field "${k}"`);
   if (m.date !== date) err(`date "${m.date}" does not match its folder`);
   if (!m.name) err('name is empty');
+  // Minutes typed over last year's keep last year's heading, and then link
+  // to last year's file. Nothing else would notice.
+  const named = /^SRC (\d+), (\d{4})$/.exec(m.name || '');
+  const year = String(date).slice(0, 4);
+  if (m.name && !named) warn(`name "${m.name}" is not like "SRC 3, ${year}"`);
+  if (named && named[2] !== year) err(`name "${m.name}" says ${named[2]}, but the meeting is dated ${date}`);
+  const urlFile = decodeURIComponent(String(m.minutesUrl || '').split('/').pop());
+  const urlYear = urlFile.match(/20\d\d/);
+  if (urlYear && urlYear[0] !== year) warn(`minutesUrl file "${urlFile}" says ${urlYear[0]}, but the meeting is dated ${date}`);
+  const urlNum = urlFile.match(/SRC[-_ ]?(\d+)/i);
+  if (named && urlNum && urlNum[1] !== named[1]) warn(`minutesUrl file "${urlFile}" says SRC ${urlNum[1]}, but this is ${m.name}`);
   if (!m.minutesUrl) err('minutesUrl is empty, so no entry from this meeting links to its source');
   else if (!/^https:\/\/\S+$/.test(m.minutesUrl)) err(`minutesUrl is not an https link: ${m.minutesUrl}`);
   if (!m.location) warn('location is empty');
@@ -120,6 +139,12 @@ function checkBlocs(motions, rel) {
     for (const k of ['mover', 'seconder']) {
       if (new Set(members.map(d => d[k])).size > 1) warnings.push(`${rel}: bloc "${name}" members have different ${k}s`);
     }
+  }
+}
+
+for (const [what, seen] of [['name', seenNames], ['minutesUrl', seenUrls]]) {
+  for (const [value, where] of seen) {
+    if (where.length > 1) errors.push(`${where.join(' and ')}: the same ${what} ("${value}")`);
   }
 }
 

@@ -1866,18 +1866,34 @@ function outcomeQuestion(m, src) {
 }
 
 // ── Names ──
+// Full names confirmed at export are remembered for the next conversion, by
+// the year of the meeting: the council changes every year, and next year's
+// "Liv" need not be this year's. { "2026": ["Liv Yu", …] }
 const ROSTER_KEY = 'anusa-minutes-converter-names';
-function rememberNames(list) {
+const meetingYear = () => (state.meeting.date || '').slice(0, 4) || ((state.meeting.name || '').match(/\b(20\d\d)\b/) || [])[1] || '';
+function rosterStore() {
   try {
-    const known = new Set(JSON.parse(localStorage.getItem(ROSTER_KEY) || '[]'));
+    const v = JSON.parse(localStorage.getItem(ROSTER_KEY) || '{}');
+    // Before names were kept by year they were one list, all from 2026.
+    if (Array.isArray(v)) return { 2026: v };
+    return v && typeof v === 'object' ? v : {};
+  } catch (e) { return {}; }
+}
+function rememberNames(list) {
+  const year = meetingYear();
+  if (!year) return;
+  try {
+    const store = rosterStore();
+    const known = new Set(store[year] || []);
     for (const n of list) if (/\s/.test(n)) known.add(n);
-    localStorage.setItem(ROSTER_KEY, JSON.stringify([...known]));
+    store[year] = [...known];
+    localStorage.setItem(ROSTER_KEY, JSON.stringify(store));
   } catch (e) { /* storage unavailable */ }
 }
 function buildRoster() {
   const names = new Set();
-  try { for (const n of JSON.parse(localStorage.getItem(ROSTER_KEY) || '[]')) names.add(n); } catch (e) { /* none */ }
-  // Full names written anywhere in the minutes ("Liv Yu", "Dylan Rafel Adams").
+  // Full names written anywhere in the minutes ("Liv Yu", "Dylan Rafel Adams")
+  // come first: they are the better evidence.
   const text = sourceLines.map(l => l.text.replace(/\*\*/g, '')).join('\n');
   const NOT_NAME = /\b(?:The|This|That|These|Motion|Item|Mover|Seconder|For|Against|Question|Answer|Right|Point|Procedural|Amendment|Reference|Meeting|General|Student|National|Australian|University|Vice|Report|Officer|Department|Council|Committee)\b/;
   for (const m of text.matchAll(/\b([A-Z][a-z]+(?:[ \t]+[A-Z][a-z'’-]+){1,2})[ \t]*(?:\(|:|,|$)/gm)) {
@@ -1890,6 +1906,8 @@ function buildRoster() {
     const v = m[1].trim();
     if (/^[A-Z][\w'’-]+(?:\s+[A-Z][\w'’-]+){1,3}$/.test(v)) names.add(v);
   }
+  // Then names confirmed in earlier conversions of the same year's meetings.
+  for (const n of rosterStore()[meetingYear()] || []) names.add(n);
   return [...names];
 }
 
@@ -1922,7 +1940,7 @@ function nameQuestion(m, field, roster) {
     id: field, kind: 'name',
     text: matches.length === 1 ? `Is the ${role} “${v}” ${matches[0]}?` : `Which “${v}” is the ${role}?`,
     help: words.length === 1
-      ? `Only a first name is given here. ${matches.length === 1 ? 'That full name appears' : 'These full names appear'} elsewhere in the minutes or in an earlier conversion.`
+      ? `Only a first name is given here. ${matches.length === 1 ? 'That full name appears' : 'These full names appear'} elsewhere in the minutes or in an earlier conversion this year.`
       : 'A shorter form of the name is given here than elsewhere in the minutes.',
     detail: [],
     choices: [
@@ -1988,6 +2006,31 @@ function completenessQuestion(m, src) {
 
 function meetingQuestions() {
   const qs = [];
+  const name = state.meeting.name || '';
+  const named = name.match(/^SRC (\d+), (\d{4})$/);
+  const dateYear = (state.meeting.date || '').slice(0, 4);
+  if (!named) {
+    qs.push({
+      id: 'name', kind: 'meeting',
+      text: 'What is this meeting called?',
+      help: `The heading of the minutes wasn’t recognised${name ? ` (it read as “${name}”)` : ''}. The register names meetings like “SRC 3, ${dateYear || '2027'}”.`,
+      detail: [],
+      choices: [{ label: 'Save', input: { placeholder: `SRC 3, ${dateYear || '2027'}` }, action: { setMeetingInput: 'name' } }],
+      answer: null });
+  } else if (dateYear && named[2] !== dateYear) {
+    // Minutes typed over last year's keep last year's heading.
+    const nice = new Date(state.meeting.date + 'T00:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' });
+    qs.push({
+      id: 'year', kind: 'meeting',
+      text: `Was this meeting in ${dateYear} or ${named[2]}?`,
+      help: `The heading of the minutes says “SRC ${named[1]} ${named[2]}”, but the meeting is dated ${nice}. A heading left over from last year’s minutes is the usual cause.`,
+      detail: [],
+      choices: [
+        { label: `${dateYear}: call it “SRC ${named[1]}, ${dateYear}”`, action: { setMeeting: { name: `SRC ${named[1]}, ${dateYear}` } } },
+        { label: `${named[2]}: I’ll correct the date below`, action: {} },
+      ],
+      answer: null });
+  }
   if (/\?$/.test(state.meeting.duration || '')) qs.push({
     id: 'duration', kind: 'meeting',
     text: 'When did the meeting close?',
@@ -2398,38 +2441,65 @@ function refreshAmendmentQuestion(m, q) {
 // ── Published minutes ──
 // ANUSA's WordPress media library lists every uploaded PDF. Find this
 // meeting's minutes there and offer the URL, rather than leave it blank.
+// Which of the media library's files are this meeting's minutes.
+// items: [{ source_url, date }] from the WordPress API (date = when uploaded).
+// A year in the file name must be the meeting's year. Many file names carry
+// no year ("ANUSA-SRC-3-Minutes.pdf"), and those go by upload date: minutes
+// go up after the meeting and before the same-numbered meeting comes round
+// again. The upload folder's year alone can't tell: last year's SRC 7 is
+// often uploaded in January.
+function pickPublishedMinutes(items, num, meetingDate, nameYear) {
+  const year = (meetingDate || '').slice(0, 4) || nameYear;
+  const held = meetingDate ? Date.parse(meetingDate + 'T00:00:00') : NaN;
+  const DAY = 864e5;
+  return items
+    .map(i => ({ url: i.source_url || '', uploaded: i.date ? Date.parse(i.date) : NaN }))
+    .filter(({ url, uploaded }) => {
+      const file = url.split('/').pop();
+      if (!/\.pdf$/i.test(file) || !new RegExp(`SRC-?${num}(?!\\d)`, 'i').test(file) || !/minute/i.test(file)) return false;
+      const inName = file.match(/20\d\d/);
+      if (inName) return inName[0] === year;
+      if (isNaN(held) || isNaN(uploaded)) return (url.match(/uploads\/(20\d\d)/) || [])[1] === year;
+      return uploaded >= held - DAY && uploaded <= held + 330 * DAY;
+    })
+    .sort((a, b) => (a.uploaded || 0) - (b.uploaded || 0));
+}
+
 async function findPublishedMinutes(log) {
-  const m = (state.meeting.name || '').match(/SRC (\d+), (\d{4})/);
+  const m = (state.meeting.name || '').match(/^SRC (\d+), (\d{4})$/);
+  // An unrecognised name has its own question; the lookup runs again once
+  // that is answered.
   if (!m || state.meeting.minutesUrl || typeof fetch !== 'function') return;
-  const [, num, year] = m;
+  const [, num, nameYear] = m;
   let found = [];
   try {
-    const url = `https://anusa.com.au/wp-json/wp/v2/media?search=SRC-${num}&per_page=50&_fields=source_url,date`;
-    const res = await Promise.race([fetch(url), new Promise((_, rej) => setTimeout(() => rej(new Error('timed out')), 8000))]);
-    const items = await res.json();
-    // The year in the file name wins; the upload folder's year is only a
-    // fallback (last year's SRC 7 is often uploaded in January).
-    const yearOf = u => {
-      const inName = u.split('/').pop().match(/20\d\d/);
-      return inName ? inName[0] : (u.match(/uploads\/(20\d\d)/) || [])[1];
-    };
-    found = items.map(i => i.source_url).filter(u =>
-      /\.pdf$/i.test(u) && new RegExp(`SRC-?${num}(?!\\d)`, 'i').test(u) && /minute/i.test(u) && yearOf(u) === year);
+    const items = [];
+    for (let page = 1; page <= 3; page++) {
+      const url = `https://anusa.com.au/wp-json/wp/v2/media?search=SRC-${num}&per_page=100&page=${page}&_fields=source_url,date`;
+      const res = await Promise.race([fetch(url), new Promise((_, rej) => setTimeout(() => rej(new Error('timed out')), 8000))]);
+      if (!res.ok) { if (page === 1) throw new Error(`status ${res.status}`); break; }
+      items.push(...await res.json());
+      if (page >= +(res.headers.get('X-WP-TotalPages') || 1)) break;
+    }
+    found = pickPublishedMinutes(items, num, state.meeting.date, nameYear);
   } catch (e) {
     log.push({ cls: 'warn', msg: `Couldn't reach anusa.com.au to find the published minutes (${e.message})` });
     return;
   }
   const qs = (state.meeting.questions ||= []);
   const paste = placeholder => ({ label: 'Use this link', input: { placeholder, type: 'url' }, action: { setMeetingInput: 'minutesUrl' } });
+  const when = f => isNaN(f.uploaded) ? '' : new Date(f.uploaded).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
   if (found.length) {
-    log.push({ cls: 'ok', msg: `Published minutes found: ${found[0]}` });
-    const one = found.length === 1;
+    const top = found.slice(0, 3);
+    log.push({ cls: 'ok', msg: `Published minutes found: ${top[0].url}` });
+    const one = top.length === 1;
     qs.push({ id: 'minutesUrl', kind: 'meeting',
       text: one ? 'Link the motions to these published minutes?' : 'Which of these is the published minutes?',
       help: 'Found on anusa.com.au. Every motion links to its page in this file, so open it and check it is the same document you uploaded.',
-      detail: found.slice(0, 3),
+      detail: top.map(f => f.url),
+      notes: one && when(top[0]) ? [`Uploaded ${when(top[0])}.`] : [],
       choices: [
-        ...found.slice(0, 3).map(u => ({ label: one ? 'Yes, use this link' : decodeURIComponent(u.split('/').pop()), action: { setMeeting: { minutesUrl: u } } })),
+        ...top.map(f => ({ label: one ? 'Yes, use this link' : decodeURIComponent(f.url.split('/').pop()) + (when(f) ? ` (uploaded ${when(f)})` : ''), action: { setMeeting: { minutesUrl: f.url } } })),
         paste('Or paste a different link'),
       ], answer: null });
   } else {
@@ -2442,6 +2512,19 @@ async function findPublishedMinutes(log) {
       defaultChoice: 1, answer: null });
   }
 }
+
+// The lookup depends on the meeting's name and date. When either is
+// corrected, look again, unless the reviewer has already settled the link.
+async function relookupMinutes() {
+  const qs = (state.meeting.questions ||= []);
+  const i = qs.findIndex(q => q.id === 'minutesUrl');
+  if (state.meeting.minutesUrl || (i !== -1 && qs[i].answer != null)) return;
+  if (i !== -1) qs.splice(i, 1);
+  await findPublishedMinutes([]);
+  autoSave();
+  renderReview();
+}
+window.__lookup = { pickPublishedMinutes };
 
 // ── Answering questions ──
 const BLOC_SHARED = ['mover', 'seconder', 'status'];
@@ -2641,6 +2724,8 @@ function questionElement({ q, owner, idx }) {
     const next = document.querySelector('#questions-card .question:not(.answered)') || document.querySelector('#questions-card .q-footer');
     next?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     next?.querySelector('input, [data-choice]:not([disabled])')?.focus({ preventScroll: true });
+    // A corrected name or year changes which file is this meeting's minutes.
+    if (owner === 'meeting' && (q.id === 'name' || q.id === 'year')) relookupMinutes();
   };
   el.querySelectorAll('[data-choice]').forEach(btn => btn.addEventListener('click', () => {
     const ci = +btn.dataset.choice;
@@ -2726,6 +2811,7 @@ function renderReview() {
       autoSave();
     });
   });
+  if (!renderReview.bound) ['meta-name', 'meta-date'].forEach(id => document.getElementById(id).addEventListener('change', () => relookupMinutes()));
   renderReview.bound = true;
 
   // Highlight empty metadata fields

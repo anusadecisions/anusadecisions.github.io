@@ -211,6 +211,18 @@ Worth doing before anything goes public:
 - movers, seconders, page numbers, bloc groupings;
 - `minutesUrl` resolves (200) and page numbers point at the right motions.
 
+## The Constitution and Regulations editor (`editor/`)
+
+`editor/` is a separate tool published beside the register, at
+https://anusadecisions.github.io/editor/ (its guide is at `editor/guide.html`).
+It is the General Secretary's editor for the ANUSA Constitution and
+Regulations. It holds no Constitution or Regulations: it opens a backup file
+the General Secretary chooses, and keeps their work in their own browser.
+
+Do not edit the two files in `editor/` here. They are built in the
+`anusa-constitution-and-regulations` repository and copied in with
+`tools/publish-pages.sh` from that repository.
+
 ## Deployment
 
 Push to `main`. GitHub Actions runs `npm run check`, builds, and publishes to

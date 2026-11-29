@@ -6,10 +6,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 // Standalone pages published beside the register as they are: the minutes
-// converter and the handover guide (with its pictures). They are copied after
+// converter, the handover guide (with its pictures), and the editor for the
+// Constitution and Regulations (built in another repository; see README). They are copied after
 // the bundle is written, so neither Vite nor the single-file plugin rewrites
 // them, and they keep working when opened straight from the folder.
-const STATIC = ['tools/minutes-converter.html', 'guide'];
+const STATIC = ['tools/minutes-converter.html', 'guide', 'editor'];
 function publishStatic() {
   return {
     name: 'publish-static',

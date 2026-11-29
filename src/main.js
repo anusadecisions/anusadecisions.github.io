@@ -192,15 +192,17 @@ function getSearchTokens() {
   return raw.replace(/[-\W]+/g, ' ').trim().split(/\s+/).filter(Boolean);
 }
 
-function hayFor(d) {
-  return ' ' + [d.id, d.title, d.mover, d.seconder, d.fullText, d.preamble]
+// The meeting's name is part of what each motion can be found by, so a search
+// for "2027" or "SRC 1 2027" finds that meeting's motions.
+function hayFor(d, meeting) {
+  return ' ' + [meetingMeta[meeting]?.name, d.id, d.title, d.mover, d.seconder, d.fullText, d.preamble]
     .filter(Boolean).join(' ').toLowerCase().replace(/[-\W]+/g, ' ') + ' ';
 }
 
-function filterDecisions(decisions, tokens, phraseMode) {
+function filterDecisions(decisions, meeting, tokens, phraseMode) {
   return decisions.filter(d => {
     if (!tokens.length) return true;
-    const hay = hayFor(d);
+    const hay = hayFor(d, meeting);
     if (phraseMode) return hay.includes(' ' + tokens.join(' '));
     // Whole-word AND matching; the last term may be a prefix while typing.
     return tokens.every((t, i) =>
@@ -232,11 +234,11 @@ function renderList() {
   // If the query appears anywhere as an exact consecutive phrase, show only
   // exact phrase matches; otherwise fall back to whole-word AND matching.
   const phraseMode = tokens.length > 1 &&
-    groups.some(g => g.decisions.some(d => hayFor(d).includes(' ' + tokens.join(' '))));
+    groups.some(g => g.decisions.some(d => hayFor(d, g.meeting).includes(' ' + tokens.join(' '))));
   let anyResults = false;
 
   for (const { meeting, decisions } of groups) {
-    const filtered = filterDecisions(decisions, tokens, phraseMode);
+    const filtered = filterDecisions(decisions, meeting, tokens, phraseMode);
     if (!filtered.length) continue;
     anyResults = true;
 

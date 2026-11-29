@@ -569,6 +569,8 @@
   .q-line { display: flex; align-items: baseline; gap: 8px; font-size: 0.86rem; }
   .q-line > span:nth-child(2) { flex: 1; }
   .q-tick { color: var(--green); font-weight: 700; }
+  .q-invalid { color: #b42318; font-size: 0.86rem; margin-top: 6px; }
+  .upload-error { color: #b42318; margin-top: 12px; text-align: center; }
   .q-where-inline { font-weight: 600; margin-right: 4px; }
   .q-auto-head h4 { margin: 8px 0 0; font-size: 0.95rem; color: var(--green-dark); }
   .q-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.88rem; color: var(--gray-700); border-top: 1px solid var(--gray-200); padding-top: 12px; }
@@ -609,6 +611,7 @@
       <p>Drag and drop an SRC minutes PDF here</p>
       <p class="hint">or click to browse files</p>
       <input type="file" accept="application/pdf" class="file-input" id="file-input">
+      <div id="upload-error" class="upload-error" role="alert"></div>
     </div>
   </div>
 
@@ -740,9 +743,10 @@ function autoSave() {
         mover: m.mover, seconder: m.seconder, minutesPage: m.minutesPage,
         type: m.type, status: m.status, outcomeLine: m.outcomeLine,
         amendments: m.amendments, questions: m.questions,
-        bloc: m.bloc, pageRange: m.pageRange, _headingY: m._headingY
+        bloc: m.bloc, pageRange: m.pageRange, _headingY: m._headingY, _key: keyOf(m)
       })),
       step: currentStep,
+      exportedAt: state.exportedAt || null,
       savedAt: new Date().toISOString()
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
@@ -781,30 +785,43 @@ const dropZone = document.getElementById('drop-zone');
 const fileInput = document.getElementById('file-input');
 
 // Check for saved draft on load
-{
+function showDraftBanner() {
+  const banner = document.getElementById('draft-banner');
   const draft = loadDraft();
-  if (draft && draft.motions && draft.motions.length > 0) {
-    const banner = document.getElementById('draft-banner');
-    const saved = new Date(draft.savedAt);
-    const timeStr = saved.toLocaleString();
-    document.getElementById('draft-banner-title').textContent = `Draft found: "${draft.meeting.name || 'Unnamed meeting'}"`;
-    document.getElementById('draft-banner-detail').textContent = `${draft.motions.length} motions · Last saved ${timeStr}`;
-    banner.style.display = '';
-
-    document.getElementById('draft-resume').addEventListener('click', () => {
-      state.meeting = draft.meeting;
-      state.motions = draft.motions;
-      banner.style.display = 'none';
-      goToStep(3);
-      renderReview();
-    });
-
-    document.getElementById('draft-discard').addEventListener('click', () => {
-      clearDraft();
-      banner.style.display = 'none';
-    });
+  if (!draft || !draft.motions || !draft.motions.length) { banner.style.display = 'none'; return; }
+  const name = draft.meeting.name || 'Unnamed meeting';
+  const saved = new Date(draft.savedAt).toLocaleString();
+  if (draft.exportedAt) {
+    document.getElementById('draft-banner-title').textContent = `Last meeting: “${name}”`;
+    document.getElementById('draft-banner-detail').textContent = `Exported ${new Date(draft.exportedAt).toLocaleString()}. Once it’s on the register, click Discard. To change something and export again, click Resume.`;
+  } else {
+    document.getElementById('draft-banner-title').textContent = `Draft found: “${name}”`;
+    document.getElementById('draft-banner-detail').textContent = `${draft.motions.length} motions · Last saved ${saved}`;
   }
+  banner.style.display = '';
 }
+document.getElementById('draft-resume').addEventListener('click', () => {
+  const draft = loadDraft();
+  if (!draft) return;
+  state.meeting = draft.meeting;
+  state.motions = draft.motions;
+  state.exportedAt = draft.exportedAt || null;
+  // The PDF isn't saved with the draft. It can be chosen again to view it.
+  state.pdfDoc = null;
+  sourceLines = [];
+  for (const m of state.motions) {
+    const n = +String(m._key || '').slice(1);
+    if (n > motionKeySeq) motionKeySeq = n;
+  }
+  state.motions.forEach(keyOf);
+  document.getElementById('draft-banner').style.display = 'none';
+  goToStep(3);
+});
+document.getElementById('draft-discard').addEventListener('click', () => {
+  clearDraft();
+  document.getElementById('draft-banner').style.display = 'none';
+});
+showDraftBanner();
 
 dropZone.addEventListener('click', () => fileInput.click());
 dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
@@ -813,13 +830,30 @@ dropZone.addEventListener('drop', e => {
   e.preventDefault();
   dropZone.classList.remove('dragover');
   const file = e.dataTransfer.files[0];
-  if (file && file.type === 'application/pdf') handleFile(file);
+  if (file) handleFile(file);
 });
 fileInput.addEventListener('change', () => {
   if (fileInput.files[0]) handleFile(fileInput.files[0]);
 });
 
 async function handleFile(file) {
+  const uploadError = document.getElementById('upload-error');
+  uploadError.textContent = '';
+  if (!/\.pdf$/i.test(file.name || '') && file.type !== 'application/pdf') {
+    uploadError.textContent = `“${file.name}” isn’t a PDF. Choose the minutes PDF.`;
+    fileInput.value = '';
+    return;
+  }
+  // Don't silently throw away work on a meeting that hasn't been exported.
+  const draft = loadDraft();
+  if (draft && draft.motions && draft.motions.length && !draft.exportedAt
+      && !confirm(`You haven’t finished “${draft.meeting.name || 'the last meeting'}”. Reading this PDF replaces that work. Carry on?`)) {
+    fileInput.value = '';
+    return;
+  }
+  document.getElementById('draft-banner').style.display = 'none';
+  state.exportedAt = null;
+  document.querySelector('#parse-loading .spinner').style.display = '';
   // A second PDF must not inherit the first one's motions or metadata.
   state.meeting = { name: '', date: '', location: '', duration: '', minutesUrl: '' };
   state.motions = [];
@@ -880,8 +914,18 @@ async function handleFile(file) {
       `Extracted ${state.motions.length} motions from "${state.meeting.name}" (${state.meeting.date})`;
     renderLog(log);
   } catch (err) {
-    document.getElementById('parse-status').textContent = 'Error: ' + err.message;
     console.error(err);
+    document.querySelector('#parse-loading .spinner').style.display = 'none';
+    const status = document.getElementById('parse-status');
+    status.innerHTML = '';
+    status.append(/pdf/i.test(err.message)
+      ? 'This file couldn’t be read as a PDF. Check it’s the minutes PDF, then choose it again. '
+      : `Something went wrong while reading the minutes (${err.message}). `);
+    const back = document.createElement('button');
+    back.className = 'btn btn-secondary btn-sm';
+    back.textContent = 'Choose another file';
+    back.addEventListener('click', () => { fileInput.value = ''; goToStep(1); });
+    status.append(back);
   }
 }
 
@@ -1061,13 +1105,14 @@ function parseMeetingMetadata(pages, log) {
 
   // Name: "MINUTES – ANUSA STUDENT REPRESENTATIVE COUNCIL (SRC) 3 2026"
   // or "MINUTES - ANUSA STUDENT REPRESENTATIVE COUNCIL (SRC) 3 2026"
-  const nameMatch = allText.match(/MINUTES\s*[–\-]\s*ANUSA\s+STUDENT\s+REPRESENTATIVE\s+COUNCIL\s*\(SRC\)\s*(\d+)\s+(\d{4})/i);
+  const nameMatch = firstPageText.match(/MINUTES\s*[–\-]\s*ANUSA\s+STUDENT\s+REPRESENTATIVE\s+COUNCIL\s*\(SRC\)\s*(\d+)\s+(\d{4})/i);
   if (nameMatch) {
     state.meeting.name = `SRC ${nameMatch[1]}, ${nameMatch[2]}`;
     log.push({ cls: 'ok', msg: `Meeting name: ${state.meeting.name}` });
   } else {
     // Fallback: look for SRC number
     const fallback = allText.match(/SRC\s+(\d+)[,\s]+(\d{4})/i);
+    state.meeting._nameGuessed = true;
     if (fallback) {
       state.meeting.name = `SRC ${fallback[1]}, ${fallback[2]}`;
       log.push({ cls: 'warn', msg: `Meeting name (fallback): ${state.meeting.name}` });
@@ -1091,7 +1136,7 @@ function parseMeetingMetadata(pages, log) {
 
   // Location & start time from line like "6:15pm, Graneek Room (Chifley Library) and Zoom"
   // or "6:15 pm, Graneek Room..." or "18:15, Graneek Room..."
-  const timeLocMatch = allText.match(/(\d{1,2}[:.]\d{2}\s*(?:am|pm|AM|PM)?),?\s+(.+)/m);
+  const timeLocMatch = firstPageText.match(/(\d{1,2}[:.]\d{2}\s*(?:am|pm|AM|PM)?),?\s+(.+)/m);
   if (timeLocMatch) {
     const startTime = normalizeTime(timeLocMatch[1]);
     state.meeting.location = timeLocMatch[2].trim();
@@ -1220,7 +1265,7 @@ function parseMotions(pages, log) {
 
   log.push(headings.length
     ? { cls: 'ok', msg: `Found ${headings.length} motion headings` }
-    : { cls: 'err', msg: 'No motions found. The converter looks for headings like “Motion 5.1: Title”. Check this is the SRC minutes PDF; if the minutes are laid out differently this year, see “When the converter can’t read the minutes” in the guide.' });
+    : { cls: 'err', msg: 'No motions found. The converter looks for headings like “Motion 5.1: Title”. Check this is the SRC minutes PDF; if the minutes are laid out differently this year, see “Minutes the converter can’t read” in the guide.' });
 
   // Process each heading
   for (let h = 0; h < headings.length; h++) {
@@ -1722,6 +1767,7 @@ function analyseMotions(pages, log) {
   state.meeting.questions = meetingQuestions();
 
   for (const m of state.motions) {
+    keyOf(m);
     m.questions = [];
     const src = srcLines(m);
     m.preamble = tidyText(m.preamble);
@@ -2035,19 +2081,37 @@ function completenessQuestion(m, src) {
 function meetingQuestions() {
   const qs = [];
   const name = state.meeting.name || '';
-  const named = name.match(/^SRC (\d+), (\d{4})$/);
-  const dateYear = (state.meeting.date || '').slice(0, 4);
-  if (!named) {
+  const named = name.match(/^SRC (\w+), (\d{4})$/);
+  const date = state.meeting.date || '';
+  const dateYear = date.slice(0, 4);
+  const example = `SRC 3, ${dateYear || new Date().getFullYear()}`;
+  const nameInput = { label: 'Save', input: { placeholder: example, pattern: '^SRC\\s+\\w+,?\\s+\\d{4}$', invalid: `Write the name like “${example}”.` }, action: { setMeetingInput: 'name' } };
+  if (!date) qs.push({
+    id: 'date', kind: 'meeting',
+    text: 'When was the meeting?',
+    help: 'The meeting’s date wasn’t found in the minutes. It decides where the meeting appears on the register.',
+    detail: [],
+    choices: [{ label: 'Save', input: { type: 'date', placeholder: 'Date', pattern: '^\\d{4}-\\d{2}-\\d{2}$', invalid: 'Choose the date of the meeting.' }, action: { setMeetingInput: 'date' } }],
+    answer: null });
+  if (state.meeting._nameGuessed) {
+    qs.push({
+      id: 'name', kind: 'meeting',
+      text: 'Are these SRC minutes?',
+      help: `The heading doesn’t look like SRC minutes${name ? `. The name “${name}” was found further in` : ''}. Only SRC minutes go in the register, not EDC, OGM or committee minutes. If these are SRC minutes, type the meeting’s name.`,
+      detail: [],
+      choices: [{ ...nameInput, label: 'Use this name' }, { label: 'They aren’t SRC minutes: start again', action: { restart: true } }],
+      answer: null });
+  } else if (!named) {
     qs.push({
       id: 'name', kind: 'meeting',
       text: 'What is this meeting called?',
-      help: `The heading of the minutes wasn’t recognised${name ? ` (it read as “${name}”)` : ''}. The register names meetings like “SRC 3, ${dateYear || '2027'}”.`,
+      help: `The heading of the minutes wasn’t recognised${name ? ` (it read as “${name}”)` : ''}. The register names meetings like “${example}”.`,
       detail: [],
-      choices: [{ label: 'Save', input: { placeholder: `SRC 3, ${dateYear || '2027'}` }, action: { setMeetingInput: 'name' } }],
+      choices: [nameInput],
       answer: null });
   } else if (dateYear && named[2] !== dateYear) {
     // Minutes typed over last year's keep last year's heading.
-    const nice = new Date(state.meeting.date + 'T00:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' });
+    const nice = new Date(date + 'T00:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' });
     qs.push({
       id: 'year', kind: 'meeting',
       text: `Was this meeting in ${dateYear} or ${named[2]}?`,
@@ -2064,9 +2128,23 @@ function meetingQuestions() {
     text: 'When did the meeting close?',
     help: 'No closing time was found in the minutes.',
     detail: [],
-    choices: [{ label: 'Save', input: { placeholder: 'e.g. 8:32 pm' }, action: { setMeetingInput: 'closeTime' } }],
+    choices: [{ label: 'Save', input: { placeholder: 'e.g. 8:32 pm', pattern: '^\\d{1,2}[:.]\\d{2}\\s*([ap]\\.?\\s*m\\.?)?$', invalid: 'Write the time like “8:32 pm”.' }, action: { setMeetingInput: 'closeTime' } }],
     answer: null });
   return qs;
+}
+
+// The name, date and year questions depend on the meeting fields. When the
+// person edits those, ask again from the new values. Answered questions stay.
+function refreshMeetingQuestions() {
+  const qs = (state.meeting.questions ||= []);
+  const fresh = meetingQuestions();
+  for (const id of ['date', 'name', 'year']) {
+    const i = qs.findIndex(q => q.id === id);
+    if (i !== -1 && qs[i].answer != null) continue;
+    if (i !== -1) qs.splice(i, 1);
+    const f = fresh.find(q => q.id === id);
+    if (f) qs.unshift(f);
+  }
 }
 
 // ── Amendments ──
@@ -2393,6 +2471,7 @@ function autoApplyAmendment(m, motionIdx, q) {
   }
   if (failed.length && failed.length < a.ops.length) {
     const preview = changed.map(f => ({ field: f, before: m[f] || '', after: fields[f] }));
+    q.partial = changed.map(f => [keyOf(m), f, m[f] || '', fields[f]]);
     for (const f of changed) m[f] = fields[f];
     Object.assign(q, {
       fixed: true, // the text below describes what was done; don't rebuild it
@@ -2400,7 +2479,10 @@ function autoApplyAmendment(m, motionIdx, q) {
       help: `Part of it has been applied. ${failed.length === 1 ? 'This instruction' : 'These instructions'} could not be, so edit the text below to finish.`,
       detail: failed, notes: [...amendNotes(m, a), ...notes], preview, previewLabel: 'Already applied',
       edit: ['preamble', 'fullText'],
-      choices: [{ label: 'Done: the text now reads as passed', action: {} }],
+      choices: [
+        { label: 'Done: the text now reads as passed', action: {} },
+        { label: 'No, it didn’t pass: take the change back', action: { revertPartial: true, amendOutcome: [q.amendIdx, 'Failed'] } },
+      ],
     });
   }
 }
@@ -2494,28 +2576,37 @@ function pickPublishedMinutes(items, num, meetingDate, nameYear) {
 }
 
 async function findPublishedMinutes(log) {
+  if (state.meeting.minutesUrl) return;
+  const qs = (state.meeting.questions ||= []);
+  const paste = { label: 'Use this link', input: { type: 'url', placeholder: 'https://anusa.com.au/…', pattern: '^https://\\S+$', invalid: 'Paste the full address, starting https://' }, action: { setMeetingInput: 'minutesUrl' } };
+  const retry = { label: 'Try again', action: { retryLookup: true } };
+  const askToPaste = (help, extra = []) => qs.push({ id: 'minutesUrl', kind: 'meeting',
+    text: 'Paste the link to the published minutes',
+    help, detail: [], choices: [paste, ...extra], answer: null });
   const m = (state.meeting.name || '').match(/^SRC (\d+), (\d{4})$/);
-  // An unrecognised name has its own question; the lookup runs again once
-  // that is answered.
-  if (!m || state.meeting.minutesUrl || typeof fetch !== 'function') return;
+  if (!m || typeof fetch !== 'function') {
+    askToPaste('Every motion in the register links to the published minutes. Find the minutes PDF on anusa.com.au and paste its address.',
+      [{ label: 'Leave it empty for now', action: {} }]);
+    qs[qs.length - 1].defaultChoice = 1;
+    return;
+  }
   const [, num, nameYear] = m;
   let found = [];
   try {
     const items = [];
     for (let page = 1; page <= 3; page++) {
       const url = `https://anusa.com.au/wp-json/wp/v2/media?search=SRC-${num}&per_page=100&page=${page}&_fields=source_url,date`;
-      const res = await Promise.race([fetch(url), new Promise((_, rej) => setTimeout(() => rej(new Error('timed out')), 8000))]);
-      if (!res.ok) { if (page === 1) throw new Error(`status ${res.status}`); break; }
+      const res = await Promise.race([fetch(url), new Promise((_, rej) => setTimeout(() => rej(new Error('it took too long')), 15000))]);
+      if (!res.ok) { if (page === 1) throw new Error(`it replied with error ${res.status}`); break; }
       items.push(...await res.json());
       if (page >= +(res.headers.get('X-WP-TotalPages') || 1)) break;
     }
     found = pickPublishedMinutes(items, num, state.meeting.date, nameYear);
   } catch (e) {
     log.push({ cls: 'warn', msg: `Couldn't reach anusa.com.au to find the published minutes (${e.message})` });
+    askToPaste(`The ANUSA website couldn’t be reached to look them up (${e.message}). Find the minutes PDF on anusa.com.au and paste its address, or try again.`, [retry]);
     return;
   }
-  const qs = (state.meeting.questions ||= []);
-  const paste = placeholder => ({ label: 'Use this link', input: { placeholder, type: 'url' }, action: { setMeetingInput: 'minutesUrl' } });
   const when = f => isNaN(f.uploaded) ? '' : new Date(f.uploaded).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
   if (found.length) {
     const top = found.slice(0, 3);
@@ -2528,16 +2619,13 @@ async function findPublishedMinutes(log) {
       notes: one && when(top[0]) ? [`Uploaded ${when(top[0])}.`] : [],
       choices: [
         ...top.map(f => ({ label: one ? 'Yes, use this link' : decodeURIComponent(f.url.split('/').pop()) + (when(f) ? ` (uploaded ${when(f)})` : ''), action: { setMeeting: { minutesUrl: f.url } } })),
-        paste('Or paste a different link'),
+        { ...paste, input: { ...paste.input, placeholder: 'Or paste a different link' } },
       ], answer: null });
   } else {
     log.push({ cls: 'warn', msg: 'No published minutes found on anusa.com.au yet' });
-    qs.push({ id: 'minutesUrl', kind: 'meeting',
-      text: 'Paste the link to the published minutes',
-      help: 'These minutes aren’t on anusa.com.au yet. Every motion in the register links to its source, so the meeting can’t go live without the link. You can export now and add it to _meeting.js later.',
-      detail: [],
-      choices: [paste('https://anusa.com.au/…'), { label: 'Leave it empty for now', action: {} }],
-      defaultChoice: 1, answer: null });
+    askToPaste('These minutes aren’t on the ANUSA website yet. Every motion in the register links to the published minutes, and GitHub won’t publish the meeting without the link. Wait until they’re up, then try again or paste the link.',
+      [retry, { label: 'Leave it empty for now', action: {} }]);
+    qs[qs.length - 1].defaultChoice = 2;
   }
 }
 
@@ -2548,7 +2636,18 @@ async function relookupMinutes() {
   const i = qs.findIndex(q => q.id === 'minutesUrl');
   if (state.meeting.minutesUrl || (i !== -1 && qs[i].answer != null)) return;
   if (i !== -1) qs.splice(i, 1);
+  // Keep a question open while looking, so export waits for the result.
+  const waiting = { id: 'minutesUrl', kind: 'meeting', waiting: true,
+    text: 'Looking for the published minutes…',
+    help: 'Checking the ANUSA website. This takes a few seconds. You can paste the link yourself instead.',
+    detail: [],
+    choices: [{ label: 'Use this link', input: { type: 'url', placeholder: 'https://anusa.com.au/…', pattern: '^https://\\S+$', invalid: 'Paste the full address, starting https://' }, action: { setMeetingInput: 'minutesUrl' } }],
+    answer: null };
+  qs.push(waiting);
+  renderReview();
   await findPublishedMinutes([]);
+  if (waiting.answer == null) qs.splice(qs.indexOf(waiting), 1);
+  else for (let j = qs.length - 1; j >= 0; j--) if (qs[j] !== waiting && qs[j].id === 'minutesUrl' && qs[j].answer == null) qs.splice(j, 1);
   autoSave();
   renderReview();
 }
@@ -2562,36 +2661,89 @@ function openQuestionCount() {
   return mq + state.motions.reduce((n, m) => n + (m.questions || []).filter(q => q.answer == null).length, 0);
 }
 
+// Every motion gets a fixed key, so a recorded change still points at the
+// right motion after others are added, deleted or reordered.
+let motionKeySeq = 0;
+function keyOf(m) {
+  if (!m._key) m._key = 'm' + (++motionKeySeq);
+  return m._key;
+}
+const byKey = key => state.motions.find(m => m._key === key);
+const FIELD_WORDS = { title: 'title', contentWarning: 'content warning', preamble: 'preamble', fullText: 'motion text', mover: 'mover', seconder: 'seconder', status: 'outcome', duration: 'duration', minutesUrl: 'minutes link', name: 'name', date: 'date' };
+
+// A recorded change is [key, field, before, after]. key is a motion's key or
+// 'meeting'; field is a motion field, 'amend:<n>' (that amendment's outcome)
+// or a meeting field. Older drafts saved [index, field, before] instead.
+function changeTarget(key, field) {
+  if (typeof key === 'number') key = key === -1 ? 'meeting' : (state.motions[key] ? keyOf(state.motions[key]) : null);
+  if (field.startsWith('meeting:')) { key = 'meeting'; field = field.slice(8); }
+  if (key === 'meeting') return { obj: state.meeting, prop: field, field, where: 'the meeting' };
+  const m = key && byKey(key);
+  if (!m) return null; // the motion has been deleted
+  if (field.startsWith('amend:')) {
+    const a = m.amendments[+field.slice(6)];
+    return a ? { obj: a, prop: 'outcome', field: 'amendment', where: `motion ${m.id}` } : null;
+  }
+  return { obj: m, prop: field, field, where: `motion ${m.id}` };
+}
+
+// Undo recorded changes, newest first, but only if nothing has changed those
+// fields since: putting back an old value would wipe out the later change.
+// Returns '' when done, or why it can't be done.
+function undoChanges(entries) {
+  const live = [];
+  for (const e of entries) {
+    const t = changeTarget(e[0], e[1]);
+    if (!t) continue;
+    if (e.length > 3 && (t.obj[t.prop] ?? '') !== (e[3] ?? '')) {
+      return `This can’t be undone automatically. The ${FIELD_WORDS[t.field] || t.field} of ${t.where} has been changed since, by another answer or by hand. Undo that later change first, or correct the text in the motion itself.`;
+    }
+    live.push([t, e[2]]);
+  }
+  for (const [t, before] of live.reverse()) {
+    t.obj[t.prop] = before;
+    if (t.prop === 'outcome') t.obj.passed = before === 'Passed';
+  }
+  return '';
+}
+
+// Apply an answer, or take one back (choiceIdx null). Returns '' when done,
+// or a message saying why it couldn't be done.
 function answerQuestion(owner, motionIdx, q, choiceIdx, value) {
   // Changing an answer first undoes the previous one.
-  if (q.undo) {
-    for (const [i, field, old] of q.undo) {
-      if (field.startsWith('amend:')) state.motions[i].amendments[+field.slice(6)].outcome = old;
-      else if (field.startsWith('meeting:')) state.meeting[field.slice(8)] = old;
-      else state.motions[i][field] = old;
-    }
+  if (q.undo && q.undo.length) {
+    const why = undoChanges(q.undo);
+    if (why) return why;
   }
   q.undo = [];
   q.answer = choiceIdx;
   q.auto = false;
-  if (choiceIdx == null) { delete q.value; return; }
+  if (choiceIdx == null) { delete q.value; return ''; }
   if (value !== undefined) q.value = value;
   const action = q.choices[choiceIdx].action || {};
-  const set = (i, field, value) => { q.undo.push([i, field, state.motions[i][field]]); state.motions[i][field] = value; };
-  const setMeeting = (field, value) => { q.undo.push([-1, 'meeting:' + field, state.meeting[field]]); state.meeting[field] = value; };
-  const setShared = (field, value) => {
-    set(motionIdx, field, value);
+  const record = (key, field, obj, prop, v) => { q.undo.push([key, field, obj[prop] ?? '', v]); obj[prop] = v; };
+  const set = (i, field, v) => { const m = state.motions[i]; record(keyOf(m), field, m, field, v); };
+  const setMeeting = (field, v) => record('meeting', field, state.meeting, field, v);
+  const setShared = (field, v) => {
+    set(motionIdx, field, v);
     const m = state.motions[motionIdx];
     if (BLOC_SHARED.includes(field) && m.bloc) {
-      state.motions.forEach((s, j) => { if (j !== motionIdx && s.bloc === m.bloc) set(j, field, value); });
+      state.motions.forEach((s, j) => { if (j !== motionIdx && s.bloc === m.bloc) set(j, field, v); });
     }
   };
 
   if (action.setMeeting) for (const [field, v] of Object.entries(action.setMeeting)) setMeeting(field, v);
   if (action.setMeetingInput === 'closeTime') {
-    setMeeting('duration', (state.meeting.duration || '').replace(/\?\s*$/, normalizeTime(q.value) || q.value));
+    const typed = String(q.value).trim();
+    let end = normalizeTime(typed) || typed;
+    const dur = state.meeting.duration || '';
+    // "8:32" with no am/pm after a pm start is 8:32 pm, as when reading the minutes.
+    if (!/[ap]\.?\s*m/i.test(typed) && / pm\s*–/.test(dur) && / am$/.test(end)) end = end.replace(/ am$/, ' pm');
+    setMeeting('duration', dur.replace(/\?\s*$/, end));
+  } else if (action.setMeetingInput === 'name') {
+    setMeeting('name', String(q.value).trim().replace(/^SRC\s+(\w+),?\s+(\d{4})$/i, 'SRC $1, $2'));
   } else if (action.setMeetingInput) {
-    setMeeting(action.setMeetingInput, q.value);
+    setMeeting(action.setMeetingInput, String(q.value).trim());
   }
   if (action.set) for (const [field, v] of Object.entries(action.set)) setShared(field, v);
   if (action.setInput) setShared(action.setInput, q.value);
@@ -2610,12 +2762,21 @@ function answerQuestion(owner, motionIdx, q, choiceIdx, value) {
     const { fields } = applyOps(m, m.amendments[action.amend].ops);
     for (const f of AMEND_FIELDS) if (fields[f] !== (m[f] || '')) set(motionIdx, f, fields[f]);
   }
+  // Take back the part of an amendment that was applied before asking.
+  if (action.revertPartial && q.partial) {
+    for (const [key, field, before, after] of q.partial) {
+      const t = changeTarget(key, field);
+      if (t && (t.obj[t.prop] ?? '') === after) record(key, field, t.obj, t.prop, before);
+    }
+  }
   if (action.amendOutcome) {
     const [k, outcome] = action.amendOutcome;
-    const a = state.motions[motionIdx].amendments[k];
-    q.undo.push([motionIdx, 'amend:' + k, a.outcome]);
-    a.outcome = outcome; a.passed = outcome === 'Passed';
+    const m = state.motions[motionIdx];
+    const a = m.amendments[k];
+    record(keyOf(m), 'amend:' + k, a, 'outcome', outcome);
+    a.passed = outcome === 'Passed';
   }
+  return '';
 }
 
 // Test hook: answer every open question with its first choice.
@@ -2745,7 +2906,20 @@ function questionElement({ q, owner, idx }) {
   }
 
   const answer = (choiceIdx, value) => {
-    answerQuestion(owner, idx, q, choiceIdx, value);
+    const c = choiceIdx == null ? null : q.choices[choiceIdx];
+    if (c?.action?.restart) {
+      clearDraft();
+      location.reload();
+      return;
+    }
+    if (c?.action?.retryLookup) {
+      const qs = state.meeting.questions || [];
+      qs.splice(qs.indexOf(q), 1);
+      relookupMinutes();
+      return;
+    }
+    const why = answerQuestion(owner, idx, q, choiceIdx, value);
+    if (why) { alert(why); return; }
     autoSave();
     renderReview();
     // Bring the next open question into view, ready for the keyboard.
@@ -2759,6 +2933,14 @@ function questionElement({ q, owner, idx }) {
     const ci = +btn.dataset.choice;
     const input = el.querySelector(`[data-input="${ci}"]`);
     if (input && !input.value.trim()) { input.focus(); return; }
+    const rule = q.choices[ci].input;
+    if (input && rule?.pattern && !new RegExp(rule.pattern, 'i').test(input.value.trim())) {
+      let note = el.querySelector('.q-invalid');
+      if (!note) { note = document.createElement('div'); note.className = 'q-invalid'; note.setAttribute('role', 'alert'); el.querySelector('.q-choices').after(note); }
+      note.textContent = rule.invalid || 'That doesn’t look right. Check it and try again.';
+      input.focus();
+      return;
+    }
     answer(ci, input ? input.value.trim() : undefined);
   }));
   el.querySelectorAll('[data-input]').forEach(input => {
@@ -2772,6 +2954,8 @@ function questionElement({ q, owner, idx }) {
   // Editing here edits the motion itself; keep its card below in step.
   el.querySelectorAll('[data-qedit]').forEach(ta => ta.addEventListener('input', () => {
     const f = ta.dataset.qedit;
+    // An edit made here is the person's own work: later undos must not wipe
+    // it, and the guard in undoChanges sees the changed value.
     state.motions[idx][f] = ta.value;
     const field = document.querySelectorAll('.motion-card')[idx]?.querySelector(`[data-field="${f}"]`);
     if (field) field.value = ta.value;
@@ -2793,7 +2977,7 @@ function renderQuestionPanel() {
     card.innerHTML = `<div class="q-head"><h3>No motions were found in this PDF</h3>
       <p class="q-sub">The converter looks for headings like “Motion 5.1: Title”. Check you chose the SRC minutes PDF.
       If you did, the minutes may be laid out differently from last year’s: see
-      <a href="https://anusadecisions.github.io/guide/#cant-read" target="_blank" rel="noopener">When the converter can’t read the minutes</a>.</p></div>`;
+      <a href="https://anusadecisions.github.io/guide/#cant-read" target="_blank" rel="noopener">Minutes the converter can’t read</a>.</p></div>`;
     return;
   }
 
@@ -2847,7 +3031,13 @@ function renderReview() {
       autoSave();
     });
   });
-  if (!renderReview.bound) ['meta-name', 'meta-date'].forEach(id => document.getElementById(id).addEventListener('change', () => relookupMinutes()));
+  if (!renderReview.bound) ['meta-name', 'meta-date'].forEach(id => document.getElementById(id).addEventListener('change', () => {
+    if (id === 'meta-name') state.meeting._nameGuessed = false;
+    refreshMeetingQuestions();
+    autoSave();
+    renderReview();
+    relookupMinutes();
+  }));
   renderReview.bound = true;
 
   // Highlight empty metadata fields
@@ -3049,6 +3239,7 @@ function createAmendmentBlock(amend, motionIdx, amendIdx) {
       const field = el.dataset.afield;
       const val = el.type === 'checkbox' ? el.checked : el.value;
       state.motions[motionIdx].amendments[amendIdx][field] = val;
+      autoSave();
     });
   });
 
@@ -3058,6 +3249,7 @@ function createAmendmentBlock(amend, motionIdx, amendIdx) {
 window.deleteMotion = function(idx) {
   if (confirm(`Delete Motion ${state.motions[idx].id}?`)) {
     state.motions.splice(idx, 1);
+    autoSave();
     renderReview();
   }
 };
@@ -3080,8 +3272,11 @@ window.addBlankMotion = function() {
     minutesPage: 1,
     type: 'Motion',
     status: '',
-    amendments: []
+    amendments: [],
+    questions: []
   });
+  keyOf(state.motions[state.motions.length - 1]);
+  autoSave();
   renderReview();
 };
 
@@ -3092,13 +3287,33 @@ window.addAmendment = function(motionIdx) {
     mover: '',
     seconder: '',
     passed: false,
-    friendly: false
+    friendly: false,
+    ops: []
   });
+  autoSave();
   renderReview();
 };
 
 window.deleteAmendment = function(motionIdx, amendIdx) {
-  state.motions[motionIdx].amendments.splice(amendIdx, 1);
+  const m = state.motions[motionIdx];
+  const qs = m.questions || [];
+  // Take back anything the amendment's question changed, then remove the
+  // question, so nothing is left pointing at an amendment that's gone.
+  const q = qs.find(x => x.kind === 'amendment' && x.amendIdx === amendIdx);
+  if (q) {
+    const why = undoChanges(q.undo || []) || undoChanges(q.partial || []);
+    if (why) { alert(why); return; }
+    qs.splice(qs.indexOf(q), 1);
+  }
+  for (const x of qs) {
+    if (x.kind === 'amendment' && x.amendIdx > amendIdx) x.amendIdx--;
+    for (const e of [...(x.undo || []), ...(x.partial || [])]) {
+      const n = /^amend:(\d+)$/.exec(e[1]);
+      if (n && +n[1] > amendIdx) e[1] = 'amend:' + (+n[1] - 1);
+    }
+  }
+  m.amendments.splice(amendIdx, 1);
+  autoSave();
   renderReview();
 };
 
@@ -3140,7 +3355,19 @@ async function openSourceModal(motionIdx) {
   modal.classList.add('open');
 
   if (!state.pdfDoc) {
-    pagesContainer.innerHTML = '<div style="padding:24px;color:var(--red);">PDF document not available. Re-upload the file to enable source viewing.</div>';
+    pagesContainer.innerHTML = `<div style="padding:24px;">
+      <p>The minutes PDF isn’t open, because this meeting was resumed from a saved draft. To see the pages, choose the same PDF again. Your answers stay as they are.</p>
+      <input type="file" accept="application/pdf" id="reattach-pdf"></div>`;
+    pagesContainer.querySelector('#reattach-pdf').addEventListener('change', async e => {
+      const f = e.target.files[0];
+      if (!f) return;
+      try {
+        state.pdfDoc = await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise;
+        openSourceModal(motionIdx);
+      } catch (err) {
+        pagesContainer.querySelector('p').textContent = 'That file couldn’t be read as a PDF. Choose the minutes PDF.';
+      }
+    });
     return;
   }
 
@@ -3212,6 +3439,10 @@ document.addEventListener('keydown', (e) => {
 
 // ── Step 4: Export ──
 window.doExport = async function() {
+  if (!state.motions.length) {
+    alert('No motions were found in these minutes, so there’s nothing to export.');
+    return;
+  }
   const open = openQuestionCount();
   if (open) {
     alert(`${open} question${open === 1 ? ' is' : 's are'} still unanswered. Answer ${open === 1 ? 'it' : 'them'} before exporting: an unanswered question usually means the text isn't yet as passed.`);
@@ -3226,16 +3457,11 @@ window.doExport = async function() {
   state.meeting.duration = document.getElementById('meta-duration').value;
   state.meeting.minutesUrl = document.getElementById('meta-url').value;
 
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(state.meeting.date || '')) {
+    alert('Fill in the meeting’s date in Meeting Metadata first. It decides where the meeting goes on the register.');
+    return;
+  }
   const files = {};
-
-  // _meeting.js
-  files['_meeting.js'] = formatExport({
-    name: state.meeting.name,
-    date: state.meeting.date,
-    location: state.meeting.location,
-    duration: state.meeting.duration,
-    minutesUrl: state.meeting.minutesUrl
-  });
 
   // Motion files. The published site is a policy register: only motions that
   // passed are exported, and amendments are not — preamble/fullText must
@@ -3250,6 +3476,20 @@ window.doExport = async function() {
     goToStep(3);
     return;
   }
+  if (!motions.length) {
+    alert('None of the motions in these minutes passed, so there’s nothing to add to the register.');
+    return;
+  }
+  // _meeting.js lists the motions exported, so GitHub's check can tell when
+  // a file is missing from an upload or left over from an earlier one.
+  files['_meeting.js'] = formatExport({
+    name: state.meeting.name,
+    date: state.meeting.date,
+    location: state.meeting.location,
+    duration: state.meeting.duration,
+    minutesUrl: state.meeting.minutesUrl,
+    motions: motions.map(m => String(m.id)),
+  });
   rememberNames(motions.flatMap(m => [m.mover, m.seconder]));
   for (const motionData of motions) files[`${motionData.id}.js`] = formatExport(motionData);
 
@@ -3303,12 +3543,14 @@ function exportIdProblems(motions) {
   const titlesById = new Map();
   for (const m of motions) {
     const id = String(m.id ?? '');
-    if (!/^[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*$/.test(id)) {
+    if (!/^[A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*$/.test(id) || /\.js$/i.test(id)) {
       problems.push(`"${id || '(blank)'}" is not an id like 7.5 (${m.title || 'untitled'})`);
       continue;
     }
-    if (!titlesById.has(id)) titlesById.set(id, []);
-    titlesById.get(id).push(m.title || 'untitled');
+    // Two ids that differ only in capitals become one file on most computers.
+    const k = id.toLowerCase();
+    if (!titlesById.has(k)) titlesById.set(k, []);
+    titlesById.get(k).push(m.title || 'untitled');
   }
   for (const [id, titles] of titlesById) {
     if (titles.length > 1) problems.push(`${id} is used by ${titles.length} motions: ${titles.join('; ')}`);
@@ -3334,7 +3576,8 @@ async function finishExport(files, skipped) {
   const year = folderName.substring(0, 4);
   saveAs(blob, `${folderName}-src-minutes.zip`);
 
-  clearDraft();
+  state.exportedAt = new Date().toISOString();
+  autoSave();
 
   // Show export panel
   goToStep(4);

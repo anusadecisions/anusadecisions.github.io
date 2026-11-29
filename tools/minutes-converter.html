@@ -3450,12 +3450,9 @@ window.doExport = async function() {
     document.querySelector('.question:not(.answered)')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     return;
   }
-  // Sync metadata from form
-  state.meeting.name = document.getElementById('meta-name').value;
-  state.meeting.date = document.getElementById('meta-date').value;
-  state.meeting.location = document.getElementById('meta-location').value;
-  state.meeting.duration = document.getElementById('meta-duration').value;
-  state.meeting.minutesUrl = document.getElementById('meta-url').value;
+  // The Meeting Metadata boxes update state.meeting as they're typed in, so
+  // there's nothing to copy back here. Copying the boxes back would undo any
+  // answer given since the page was last drawn.
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(state.meeting.date || '')) {
     alert('Fill in the meeting’s date in Meeting Metadata first. It decides where the meeting goes on the register.');

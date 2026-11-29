@@ -78,9 +78,15 @@ export default {
   "date": "2026-05-13",
   "location": "Marie Reay 5.02 and Zoom",
   "duration": "6:15 pm – 8:32 pm",
-  "minutesUrl": "https://anusa.com.au/…/Minutes-ANUSA-SRC-4-2026-1-1.pdf"
+  "minutesUrl": "https://anusa.com.au/…/Minutes-ANUSA-SRC-4-2026-1-1.pdf",
+  "motions": ["6.1", "6.2", "6.3"]
 };
 ```
+
+`motions` is optional and written by the converter: the ids it exported. When
+it's there, `npm run check` fails if the folder's motion files don't match it,
+which catches files left out of an upload or left over from an earlier one.
+The site ignores it.
 
 Nothing needs registering — `src/data.js` globs the directory, and meetings sort
 newest-first by folder date.
@@ -184,8 +190,17 @@ Passed, list indentation that isn't in steps of four, a one-member bloc, an
 empty `minutesUrl`. It also catches a meeting carried over from last year's
 template: a name whose year isn't the meeting's (`SRC 1, 2026` dated 2027), and
 two meetings with the same name or the same `minutesUrl`. It warns when the
-minutes file name gives a different year or SRC number. CI runs it too and will
-not deploy while it reports errors.
+minutes file name gives a different year or SRC number.
+
+It also catches what goes wrong when uploading through GitHub's web pages: the
+zip or the whole folder uploaded instead of the files, a second download
+renamed `5.1 (1).js`, files in the wrong folder, `__MACOSX`, a lost `.js`
+ending, misspelt field names, an unquoted id, meetings whose SRC numbers don't
+increase with their dates, and edits that break a file (with the line number
+and likely cause). Its messages are written for the General Secretary, so they
+say what to do, not just what's wrong. On GitHub it also reports each problem
+as an annotation on the run's summary page. CI runs it and will not deploy
+while it reports errors.
 It can't tell whether the text is right, so the rest is still by hand.
 
 Worth doing before anything goes public:

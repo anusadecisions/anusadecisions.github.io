@@ -168,6 +168,18 @@ These are in addition to the three already raised (SRC 1 7.3's outcome, SRC 4
 - **SRC 1 7.2, SRC 2 7.7 and SRC 2 7.8:** stray spaces inside or next to the
   link brackets.
 
+## Known parsing gaps
+
+Found by the independent audit in November 2026, and not yet fixed:
+
+- **SRC 1 7.1:** item 3's quoted policy starts a new paragraph in the PDF, but
+  `extractNumberedItems` joins it to the item with a space.
+- **SRC 1 7.6:** a paragraph break across pages 16–17 is missed. The line ends
+  at 87% of the margin and the paragraph test needs a line shorter than 85%.
+
+Both are caught by reading the motion against the minutes before exporting,
+which the guide asks for.
+
 ## Not done
 
 - **Reading the `.docx`.** It would bring back the hyperlinks.

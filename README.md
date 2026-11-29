@@ -5,6 +5,11 @@ Representative Council.
 
 **Live:** https://anusadecisions.github.io/
 
+> **General Secretary?** You don't need anything on this page. The
+> [step-by-step guide](https://anusadecisions.github.io/guide/) shows how to
+> add each meeting, fix a mistake and hand over, with pictures. Everything
+> below is technical notes for anyone changing how the register works.
+
 ## Scope
 
 The register records **motions the SRC passed**, in their amended form where

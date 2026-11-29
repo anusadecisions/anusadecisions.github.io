@@ -5,19 +5,20 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 import fs from 'node:fs';
 import path from 'node:path';
 
-// The minutes converter is a standalone page, not part of the app. Copy it
-// into the build as it is, after the bundle is written, so it is published at
-// /tools/minutes-converter.html without Vite or the single-file plugin
-// rewriting it.
-const CONVERTER = 'tools/minutes-converter.html';
-function publishConverter() {
+// Standalone pages published beside the register as they are: the minutes
+// converter and the handover guide (with its pictures). They are copied after
+// the bundle is written, so neither Vite nor the single-file plugin rewrites
+// them, and they keep working when opened straight from the folder.
+const STATIC = ['tools/minutes-converter.html', 'guide'];
+function publishStatic() {
   return {
-    name: 'publish-converter',
+    name: 'publish-static',
     apply: 'build',
     writeBundle(options) {
-      const out = path.join(options.dir, CONVERTER);
-      fs.mkdirSync(path.dirname(out), { recursive: true });
-      fs.copyFileSync(CONVERTER, out);
+      for (const src of STATIC) {
+        if (!fs.existsSync(src)) continue;
+        fs.cpSync(src, path.join(options.dir, src), { recursive: true });
+      }
     },
   };
 }
@@ -26,7 +27,7 @@ export default defineConfig({
   base: './',
   plugins: [
     viteSingleFile(),      // ← call the named export
-    publishConverter(),
+    publishStatic(),
   ],
   build: {
     outDir: 'dist',

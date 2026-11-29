@@ -359,6 +359,15 @@
     margin-bottom: 8px;
   }
 
+  .export-lead { margin: 6px 0 14px; color: var(--gray-700); }
+  .next-steps { text-align: left; max-width: 560px; margin: 0 auto; padding-left: 22px; line-height: 1.6; }
+  .next-steps li { margin-bottom: 10px; }
+  .next-steps a { color: #2b6cb0; }
+  .next-steps code, .export-help code { background: var(--gray-100); padding: 1px 5px; border-radius: 4px; font-size: 0.88em; }
+  .export-help { font-size: 0.88rem; color: var(--gray-700); margin-top: 12px; }
+  .export-files { margin-top: 20px; text-align: left; }
+  .export-files summary { cursor: pointer; font-weight: 600; color: var(--gray-700); }
+  .subtitle a { color: inherit; }
   .folder-path {
     font-family: 'SF Mono', 'Fira Code', monospace;
     background: var(--gray-100);
@@ -575,7 +584,8 @@
 
 <div class="container">
   <h1>ANUSA SRC Minutes Converter</h1>
-  <p class="subtitle">Convert SRC minutes PDFs into structured data files for the decisions database</p>
+  <p class="subtitle">Turns an SRC minutes PDF into the files for the <a href="https://anusadecisions.github.io/" target="_blank" rel="noopener">Decisions Register</a>.
+    New to this? <a href="https://anusadecisions.github.io/guide/" target="_blank" rel="noopener">Read the step-by-step guide</a>.</p>
 
   <div class="steps">
     <div class="step-item active" id="step-ind-1"><span class="step-num">1</span> Upload PDF</div>
@@ -655,14 +665,27 @@
     <div class="card">
       <div class="export-result">
         <div class="check">&#10003;</div>
-        <h3>Export Complete</h3>
-        <p>Place the files in:</p>
-        <div class="folder-path" id="folder-path"></div>
+        <h3>Downloaded. Now put it on the register</h3>
+        <p class="export-lead">Your browser saved <strong id="zip-name"></strong> to your Downloads folder.</p>
+        <ol class="next-steps">
+          <li><strong>Open the zip file</strong> (double-click it). You get a folder of <span id="file-count"></span> files.</li>
+          <li><strong><a id="upload-link" target="_blank" rel="noopener">Open the GitHub upload page for this meeting</a></strong>
+            (sign in as <code>anusadecisions</code> if asked).</li>
+          <li><strong>Drag every file</strong> from the folder onto that page.</li>
+          <li>Under <em>Commit changes</em>, type <code id="commit-message"></code> in the first box, then click the green <strong>Commit changes</strong> button.</li>
+          <li><strong><a id="actions-link" target="_blank" rel="noopener">Watch it publish</a></strong>.
+            A green tick after 2–3 minutes means it’s live. A red cross means a check found a problem: click it to read why.</li>
+          <li><strong><a href="https://anusadecisions.github.io/" target="_blank" rel="noopener">Open the register</a></strong> and check the new meeting is there.</li>
+        </ol>
+        <p class="export-help">Stuck? The <a href="https://anusadecisions.github.io/guide/" target="_blank" rel="noopener">guide</a> shows every step with pictures.</p>
         <div id="export-skipped" style="margin-top:12px;"></div>
+        <details class="export-files">
+          <summary>See the files</summary>
+          <p class="export-help">They go in <code id="folder-path"></code> in the project.</p>
         <div style="margin-top:20px;">
           <div class="preview-tabs" id="preview-tabs"></div>
           <div class="preview-box" id="preview-box"></div>
-        </div>
+        </details>
       </div>
     </div>
     <div class="actions">
@@ -687,6 +710,9 @@
 import * as pdfjsLib from 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs';
+
+// Where the register's files live on GitHub.
+const REPO_URL = 'https://github.com/anusadecisions/anusadecisions.github.io';
 
 // ── State ──
 let state = {
@@ -1192,7 +1218,9 @@ function parseMotions(pages, log) {
     }
   }
 
-  log.push({ cls: 'ok', msg: `Found ${headings.length} motion headings` });
+  log.push(headings.length
+    ? { cls: 'ok', msg: `Found ${headings.length} motion headings` }
+    : { cls: 'err', msg: 'No motions found. The converter looks for headings like “Motion 5.1: Title”. Check this is the SRC minutes PDF; if the minutes are laid out differently this year, see “When the converter can’t read the minutes” in the guide.' });
 
   // Process each heading
   for (let h = 0; h < headings.length; h++) {
@@ -2761,6 +2789,14 @@ function renderQuestionPanel() {
   const answered = asked.length - open;
   card.innerHTML = '';
 
+  if (!state.motions.length) {
+    card.innerHTML = `<div class="q-head"><h3>No motions were found in this PDF</h3>
+      <p class="q-sub">The converter looks for headings like “Motion 5.1: Title”. Check you chose the SRC minutes PDF.
+      If you did, the minutes may be laid out differently from last year’s: see
+      <a href="https://anusadecisions.github.io/guide/#cant-read" target="_blank" rel="noopener">When the converter can’t read the minutes</a>.</p></div>`;
+    return;
+  }
+
   const head = document.createElement('div');
   head.className = 'q-head';
   head.innerHTML = `
@@ -3302,7 +3338,13 @@ async function finishExport(files, skipped) {
 
   // Show export panel
   goToStep(4);
-  document.getElementById('folder-path').textContent = `data/decisions/${year}/${folderName}/`;
+  const folder = `data/decisions/${year}/${folderName}`;
+  document.getElementById('folder-path').textContent = folder + '/';
+  document.getElementById('zip-name').textContent = `${folderName}-src-minutes.zip`;
+  document.getElementById('file-count').textContent = Object.keys(files).length;
+  document.getElementById('upload-link').href = `${REPO_URL}/upload/main/${folder}`;
+  document.getElementById('actions-link').href = `${REPO_URL}/actions`;
+  document.getElementById('commit-message').textContent = `Add ${state.meeting.name || 'meeting'}`;
 
   // Never let exclusions be silent — the operator must see what was left out.
   const skippedEl = document.getElementById('export-skipped');

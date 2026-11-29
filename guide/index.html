@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Decisions Register guide</title>
+<style>
+  :root {
+    --ink: #1f2328;
+    --muted: #57606a;
+    --line: #d8dee4;
+    --paper: #ffffff;
+    --wash: #f6f8fa;
+    --accent: #1a2e6e;
+    --link: #0b57d0;
+    --note: #fff8e6;
+    --note-line: #e8c46a;
+    --ok: #e8f5ec;
+    --ok-line: #8fd0a6;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-padding-top: 16px; }
+  body { margin: 0; background: var(--paper); color: var(--ink);
+    font: 18px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 40px 20px 80px; }
+  header { border-bottom: 1px solid var(--line); margin-bottom: 32px; padding-bottom: 24px; }
+  h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 12px; color: var(--accent); }
+  h2 { font-size: 1.45rem; line-height: 1.3; margin: 56px 0 12px; color: var(--accent); padding-top: 8px; border-top: 1px solid var(--line); }
+  h3 { font-size: 1.12rem; margin: 32px 0 8px; }
+  p, li { max-width: 68ch; }
+  a { color: var(--link); }
+  strong { font-weight: 650; }
+  code { font: 0.88em/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--wash); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; overflow-wrap: anywhere; }
+  .lead { font-size: 1.1rem; color: var(--muted); margin: 0; }
+  .signoff { margin-top: 16px; color: var(--muted); font-style: italic; }
+  nav.contents { background: var(--wash); border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; }
+  nav.contents h2 { margin: 0 0 6px; border: 0; padding: 0; font-size: 1.05rem; }
+  nav.contents ol { margin: 0; padding-left: 22px; }
+  nav.contents li { margin: 2px 0; }
+  ol.steps { padding-left: 0; list-style: none; counter-reset: step; }
+  ol.steps > li { counter-increment: step; position: relative; padding-left: 48px; margin: 0 0 28px; }
+  ol.steps > li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 32px; height: 32px; border-radius: 50%;
+    background: var(--accent); color: #fff; font-weight: 700; font-size: 0.95rem; display: flex; align-items: center; justify-content: center; }
+  figure { margin: 12px 0 0; }
+  figure a { display: block; }
+  figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; }
+  figure.small img { max-width: 420px; }
+  figcaption { font-size: 0.88rem; color: var(--muted); margin-top: 6px; }
+  .note, .tip, .done { border-radius: 8px; padding: 12px 16px; margin: 16px 0; }
+  .note { background: var(--note); border: 1px solid var(--note-line); }
+  .tip { background: var(--wash); border: 1px solid var(--line); }
+  .done { background: var(--ok); border: 1px solid var(--ok-line); }
+  .note p, .tip p, .done p { margin: 0; }
+  .note p + p, .tip p + p { margin-top: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.95rem; margin: 12px 0; }
+  th, td { text-align: left; vertical-align: top; border: 1px solid var(--line); padding: 8px 10px; }
+  th { background: var(--wash); }
+  dl.accounts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; background: var(--wash); border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; }
+  dl.accounts dt { font-weight: 650; }
+  dl.accounts dd { margin: 0; }
+  .checklist { list-style: none; padding-left: 0; }
+  .checklist li { padding-left: 32px; position: relative; margin-bottom: 8px; }
+  .checklist li::before { content: ""; position: absolute; left: 0; top: 4px; width: 18px; height: 18px; border: 2px solid var(--muted); border-radius: 4px; }
+  footer { margin-top: 64px; border-top: 1px solid var(--line); padding-top: 16px; color: var(--muted); font-size: 0.9rem; }
+  @media (max-width: 600px) {
+    body { font-size: 17px; }
+    main { padding: 24px 16px 64px; }
+    h1 { font-size: 1.6rem; }
+    ol.steps > li { padding-left: 40px; }
+    dl.accounts { grid-template-columns: 1fr; }
+    dl.accounts dd { margin-bottom: 8px; }
+  }
+  @media print {
+    body { font-size: 12pt; }
+    nav.contents { display: none; }
+    h2 { break-before: page; border: 0; }
+    ol.steps > li, figure { break-inside: avoid; }
+    a { color: inherit; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <h1>Looking after the SRC Decisions Register</h1>
+  <p class="lead">A guide for the General Secretary. It covers everything you need to keep the register up to date after each SRC meeting. You don’t need to know how to code.</p>
+  <p class="signoff">Written for the 2027 General Secretary by the 2026 one. If something here doesn’t match what you see, or you get stuck, get in touch. I’d rather you ask than guess.</p>
+</header>
+
+<div class="tip" id="summary">
+  <p><strong>In short.</strong> After each SRC meeting, once its minutes are on the ANUSA website:</p>
+  <ol>
+    <li>Put the minutes PDF into the converter.</li>
+    <li>Answer its questions, then export a zip file.</li>
+    <li>Upload the files in the zip to GitHub.</li>
+    <li>Wait for a green tick on GitHub. The register then updates by itself.</li>
+  </ol>
+  <p>It takes about 20 minutes a meeting.</p>
+</div>
+
+<nav class="contents" aria-label="Contents">
+  <h2>Contents</h2>
+  <ol>
+    <li><a href="#what">What the register is</a></li>
+    <li><a href="#accounts">Your account and the pages you’ll use</a></li>
+    <li><a href="#sign-in">Signing in to GitHub</a></li>
+    <li><a href="#add">Adding a meeting</a></li>
+    <li><a href="#check">Checking it went live</a></li>
+    <li><a href="#fix">Fixing a mistake after it’s published</a></li>
+    <li><a href="#red-cross">Dealing with a red cross on GitHub</a></li>
+    <li><a href="#cant-read">Minutes the converter can’t read</a></li>
+    <li><a href="#new-year">Starting a new year</a></li>
+    <li><a href="#handover">Handing over to the next General Secretary</a></li>
+    <li><a href="#words">Words you’ll see</a></li>
+  </ol>
+</nav>
+
+<h2 id="what">What the register is</h2>
+<p>The <a href="https://anusadecisions.github.io/">SRC Decisions Register</a> is a public website. It lists every motion the SRC has passed, with the exact wording that passed. Anyone can search it, and each motion links to the official minutes.</p>
+<figure>
+  <a href="img/register-home.jpg" title="Open full size"><img src="img/register-home.jpg" alt="The register's home page, with meetings listed down the left." width="800" height="552"></a>
+  <figcaption>The register. Meetings are listed newest first.</figcaption>
+</figure>
+<p>The register holds only motions that <strong>passed</strong>, in their <strong>final, amended</strong> wording. It leaves out failed motions, the amendments themselves, and debate. The minutes are always the official record.</p>
+<p>You’ll use two things:</p>
+<ul>
+  <li><strong>The converter</strong> reads a minutes PDF and turns each passed motion into a small file. It asks you about anything it isn’t sure of.</li>
+  <li><strong>GitHub</strong> is the website that stores the register’s files. When you add files there, the register updates itself a few minutes later.</li>
+</ul>
+<p>In the pictures in this guide, the thing to click is circled in red. Click a picture to see it full size.</p>
+
+<h2 id="accounts">Your account and the pages you’ll use</h2>
+<p>The register has one GitHub account. It belongs to the General Secretary role, not to a person, so it passes from one General Secretary to the next.</p>
+<dl class="accounts">
+  <dt>Username</dt><dd><code>anusadecisions</code></dd>
+  <dt>Email</dt><dd><code>sa.gensec@anu.edu.au</code>, the General Secretary’s ANU inbox. You can sign in with this or the username.</dd>
+  <dt>Password</dt><dd>Not written here, because this page is public. The previous General Secretary gives it to you in person.</dd>
+  <dt>Sign-in codes</dt><dd>The first time you sign in on a new computer, GitHub emails a code to <code>sa.gensec@anu.edu.au</code>.</dd>
+</dl>
+<p>Bookmark these pages:</p>
+<table>
+  <thead><tr><th>Page</th><th>Address</th></tr></thead>
+  <tbody>
+    <tr><td>The register</td><td><a href="https://anusadecisions.github.io/">anusadecisions.github.io</a></td></tr>
+    <tr><td>The converter</td><td><a href="https://anusadecisions.github.io/tools/minutes-converter.html">anusadecisions.github.io/tools/minutes-converter.html</a></td></tr>
+    <tr><td>The register’s files on GitHub</td><td><a href="https://github.com/anusadecisions/anusadecisions.github.io">github.com/anusadecisions/anusadecisions.github.io</a></td></tr>
+    <tr><td>Publishing progress on GitHub</td><td><a href="https://github.com/anusadecisions/anusadecisions.github.io/actions">github.com/anusadecisions/anusadecisions.github.io/actions</a></td></tr>
+    <tr><td>This guide</td><td><a href="https://anusadecisions.github.io/guide/">anusadecisions.github.io/guide</a></td></tr>
+  </tbody>
+</table>
+<div class="tip"><p>Use a laptop or desktop computer, not a phone. Any up-to-date browser works. Some pictures here show GitHub in dark colours. Yours may be light, but everything is in the same place.</p></div>
+
+<h2 id="sign-in">Signing in to GitHub</h2>
+<ol class="steps">
+  <li>
+    <p>Go to <a href="https://github.com/anusadecisions/anusadecisions.github.io">the register’s files on GitHub</a>. In the top-right corner, click <strong>Sign in</strong>.</p>
+    <figure>
+      <a href="img/github-1-project-signed-out.jpg" title="Open full size"><img src="img/github-1-project-signed-out.jpg" alt="The register's GitHub page while signed out." width="800" height="553" loading="lazy"></a>
+    </figure>
+  </li>
+  <li>
+    <p>Type <code>anusadecisions</code> in <strong>Username or email address</strong> and the password in <strong>Password</strong>. Click <strong>Sign in</strong>.</p>
+    <figure class="small">
+      <a href="img/github-2-sign-in.jpg" title="Open full size"><img src="img/github-2-sign-in.jpg" alt="GitHub's sign-in page." width="420" height="300" loading="lazy"></a>
+    </figure>
+  </li>
+  <li>
+    <p>If GitHub shows <strong>Device verification</strong>, open the <code>sa.gensec@anu.edu.au</code> inbox. Find the email from GitHub and copy the 6-digit code. Type it in <strong>Device Verification Code</strong> and click <strong>Verify</strong>.</p>
+    <p>The code only lasts a short time. If it runs out, click <strong>Re-send the authentication code</strong>. GitHub asks for a code only on a computer or browser it hasn’t seen before.</p>
+  </li>
+</ol>
+<p>When you’re signed in, a small square picture appears in the top-right corner. The register’s page also shows <strong>Add file</strong>.</p>
+<figure>
+  <a href="img/github-3-project.jpg" title="Open full size"><img src="img/github-3-project.jpg" alt="The register's GitHub page while signed in." width="960" height="717" loading="lazy"></a>
+</figure>
+
+<h2 id="add">Adding a meeting</h2>
+<div class="note">
+  <p><strong>Wait until the minutes are on the ANUSA website.</strong> Every motion in the register links to the published minutes. GitHub will not publish a meeting without that link. Minutes are usually accepted at the next SRC and uploaded soon after.</p>
+</div>
+
+<h3>Before you start</h3>
+<ul>
+  <li>Download the minutes PDF from the ANUSA website, or use your own copy of the final minutes.</li>
+  <li><a href="#sign-in">Sign in to GitHub</a> in the same browser.</li>
+  <li>Set aside about 20 minutes. Nothing goes public until the very end. If you stop partway, the converter keeps your answers in that browser.</li>
+</ul>
+
+<h3>Turn the minutes into files</h3>
+<ol class="steps">
+  <li>
+    <p>Open <a href="https://anusadecisions.github.io/tools/minutes-converter.html">the converter</a>. Drag the minutes PDF onto the box in the middle of the page. You can also click the box and choose the file.</p>
+    <figure>
+      <a href="img/converter-1-upload.jpg" title="Open full size"><img src="img/converter-1-upload.jpg" alt="The converter's first screen." width="800" height="553" loading="lazy"></a>
+    </figure>
+  </li>
+  <li>
+    <p>Wait 10 to 30 seconds while it reads the minutes. When <strong>Parsing Complete</strong> appears, check the meeting name and date under it. Click <strong>Review &amp; Edit</strong>.</p>
+    <figure>
+      <a href="img/converter-2-read.jpg" title="Open full size"><img src="img/converter-2-read.jpg" alt="The converter after reading the minutes of SRC 4, 2026." width="800" height="552" loading="lazy"></a>
+    </figure>
+  </li>
+  <li>
+    <p>Answer each question at the top of the page. Each one is something the minutes leave unclear, so the converter asks instead of guessing. They’re in the same order as the minutes.</p>
+    <figure>
+      <a href="img/converter-3-questions.jpg" title="Open full size"><img src="img/converter-3-questions.jpg" alt="The first two questions: the minutes link and a mover's full name." width="800" height="552" loading="lazy"></a>
+    </figure>
+    <p>These are the questions you’ll see most often:</p>
+    <ul>
+      <li><strong>Link the motions to these published minutes?</strong> Click the link to check it’s the right PDF. Then click <strong>Yes, use this link</strong>.</li>
+      <li><strong>Is the mover “Leila” Leila Clarke?</strong> The minutes give a first name only. If the suggestion is right, click the <strong>Yes</strong> button.</li>
+      <li><strong>Who is “Dylan”?</strong> Type the full name and click <strong>Use this name</strong>. If you don’t know it, click <strong>Keep “Dylan”</strong>.</li>
+      <li><strong>Did this motion pass?</strong> The minutes don’t record a result. If you aren’t sure, ask whoever took the minutes.</li>
+    </ul>
+    <figure>
+      <a href="img/converter-4-type-name.jpg" title="Open full size"><img src="img/converter-4-type-name.jpg" alt="A full name typed into a question about a seconder." width="800" height="552" loading="lazy"></a>
+      <figcaption>Type a full name, then press Enter or click <strong>Use this name</strong>.</figcaption>
+    </figure>
+    <p>To see the page a question is about, click <strong>View in the minutes</strong>. To change an answer, click <strong>Change</strong> next to it.</p>
+  </li>
+  <li>
+    <p>Check each change under <strong>Applied for you</strong>. When an amendment clearly passed, the converter has already changed the motion to match. Red crossed-out words were removed and green words were added. If a change doesn’t match the minutes, click <strong>Undo: I’ll decide this myself</strong>. It turns back into a question.</p>
+    <figure>
+      <a href="img/converter-6-applied.jpg" title="Open full size"><img src="img/converter-6-applied.jpg" alt="An amendment that added two names to a motion, shown in green." width="800" height="552" loading="lazy"></a>
+    </figure>
+  </li>
+  <li>
+    <p>Check that the heading now says <strong>All questions answered</strong>.</p>
+    <figure>
+      <a href="img/converter-5-all-answered.jpg" title="Open full size"><img src="img/converter-5-all-answered.jpg" alt="Six answered questions, each on one line." width="800" height="552" loading="lazy"></a>
+    </figure>
+  </li>
+  <li>
+    <p>Scroll down to the list of motions. Click a motion’s title to open it, and check its title, mover and seconder. Whatever is in these boxes goes onto the register exactly as it is.</p>
+    <figure>
+      <a href="img/converter-7-motion-card.jpg" title="Open full size"><img src="img/converter-7-motion-card.jpg" alt="One motion opened, showing its boxes." width="800" height="552" loading="lazy"></a>
+    </figure>
+  </li>
+  <li>
+    <p>Scroll back up to the end of the questions and click <strong>Export ZIP</strong>. Your browser saves a zip file to your Downloads folder.</p>
+    <figure>
+      <a href="img/converter-8-export-button.jpg" title="Open full size"><img src="img/converter-8-export-button.jpg" alt="The end of the questions, with the Export ZIP button." width="800" height="552" loading="lazy"></a>
+    </figure>
+  </li>
+</ol>
+<p>The converter now shows the next steps, with links that go straight to the right pages. Keep it open while you work through the next part.</p>
+<figure>
+  <a href="img/converter-9-next-steps.jpg" title="Open full size"><img src="img/converter-9-next-steps.jpg" alt="The converter's last screen, with six numbered steps." width="800" height="552" loading="lazy"></a>
+</figure>
+
+<h3>Put the files on GitHub</h3>
+<ol class="steps">
+  <li>
+    <p>Open your Downloads folder and double-click the zip file. A folder opens. It holds a file called <code>_meeting.js</code> and one file for each motion, like <code>6.1.js</code>.</p>
+  </li>
+  <li>
+    <p>In the converter, click <strong>Open the GitHub upload page for this meeting</strong>. GitHub opens an upload page. At the top it shows the meeting’s folder, named with its date. The folder doesn’t exist yet. GitHub creates it when you save.</p>
+    <figure>
+      <a href="img/github-4-upload-page.jpg" title="Open full size"><img src="img/github-4-upload-page.jpg" alt="GitHub's upload page for the folder data/decisions/2027/2027-02-24." width="1280" height="360" loading="lazy"></a>
+    </figure>
+  </li>
+  <li>
+    <p>In the folder from the zip, select every file. Drag them onto the GitHub page. Drag the files, not the folder. Wait until every file name appears in a list.</p>
+    <figure>
+      <a href="img/github-5-files-added.jpg" title="Open full size"><img src="img/github-5-files-added.jpg" alt="The upload page with a meeting's files listed." width="1280" height="617" loading="lazy"></a>
+    </figure>
+  </li>
+  <li>
+    <p>Scroll down to <strong>Commit changes</strong>. In the first box, type what you’re adding, like <code>Add SRC 1, 2027</code>. Leave <strong>Commit directly to the main branch</strong> selected. Click <strong>Commit changes</strong>.</p>
+    <figure>
+      <a href="img/github-6-commit.jpg" title="Open full size"><img src="img/github-6-commit.jpg" alt="The Commit changes section, with a message typed in." width="1280" height="350" loading="lazy"></a>
+    </figure>
+    <p>GitHub saves the files and shows the meeting’s folder. Publishing starts by itself.</p>
+  </li>
+</ol>
+<div class="tip"><p>“Commit” is GitHub’s word for saving a change. GitHub keeps every commit, so any mistake can be undone later.</p></div>
+
+<h2 id="check">Checking it went live</h2>
+<ol class="steps">
+  <li>
+    <p>Go to the <a href="https://github.com/anusadecisions/anusadecisions.github.io/actions">Actions page</a>. Your commit is at the top of the list. A yellow dot next to it means it’s still publishing, which takes 2 to 3 minutes.</p>
+    <figure>
+      <a href="img/github-7-actions.jpg" title="Open full size"><img src="img/github-7-actions.jpg" alt="The Actions page, with green ticks next to recent commits." width="960" height="460" loading="lazy"></a>
+    </figure>
+  </li>
+  <li>
+    <p>Wait for the dot to change. A <strong>green tick</strong> means the new meeting is live. A <strong>red cross</strong> means a check found a problem and nothing was published. If you see one, go to <a href="#red-cross">dealing with a red cross</a>.</p>
+  </li>
+  <li>
+    <p>Open <a href="https://anusadecisions.github.io/">the register</a>. Check the new meeting is at the top of the list. Open two or three motions and click <strong>View in official minutes</strong> to check it opens the right page.</p>
+    <figure>
+      <a href="img/register-motion.jpg" title="Open full size"><img src="img/register-motion.jpg" alt="A motion on the register." width="800" height="552" loading="lazy"></a>
+    </figure>
+    <p>If the new meeting isn’t there, wait 10 minutes and reload the page. Browsers sometimes keep showing the old version for a while.</p>
+  </li>
+</ol>
+<div class="done"><p>That’s the meeting done. You won’t need GitHub again until the next one.</p></div>
+
+<h2 id="fix">Fixing a mistake after it’s published</h2>
+<p>Each motion is one small file on GitHub. You can change it in your browser.</p>
+<ol class="steps">
+  <li>
+    <p>On <a href="https://github.com/anusadecisions/anusadecisions.github.io">the register’s GitHub page</a>, click <strong>data/decisions</strong>. Then click the year, then the meeting’s folder. Folders are named by the meeting’s date, like <code>2027-03-24</code>.</p>
+  </li>
+  <li>
+    <p>Click the motion’s file. The file name is the motion’s number, like <code>5.1.js</code>.</p>
+    <figure>
+      <a href="img/github-9-folder.jpg" title="Open full size"><img src="img/github-9-folder.jpg" alt="A meeting's folder on GitHub, listing one file per motion." width="960" height="600" loading="lazy"></a>
+    </figure>
+  </li>
+  <li>
+    <p>In the top-right corner of the file, click the pencil icon. Its name is <strong>Edit this file</strong>.</p>
+    <figure>
+      <a href="img/github-10-file.jpg" title="Open full size"><img src="img/github-10-file.jpg" alt="A motion's file on GitHub, with the pencil icon." width="960" height="420" loading="lazy"></a>
+    </figure>
+  </li>
+  <li>
+    <p>Make your change. Change only the words inside the quotation marks. Do not remove any quotation marks, commas or colons.</p>
+  </li>
+  <li>
+    <p>In the top-right corner, click <strong>Commit changes</strong>.</p>
+    <figure>
+      <a href="img/github-11-editor.jpg" title="Open full size"><img src="img/github-11-editor.jpg" alt="GitHub's file editor, with the Commit changes button." width="960" height="400" loading="lazy"></a>
+    </figure>
+  </li>
+  <li>
+    <p>A box opens. In <strong>Commit message</strong>, say what you fixed, like <code>Fix typo in SRC 7 motion 5.1</code>. GitHub sometimes writes a message for you. Replace it with your own. Click <strong>Commit changes</strong>.</p>
+    <figure class="small">
+      <a href="img/github-12-edit-commit.jpg" title="Open full size"><img src="img/github-12-edit-commit.jpg" alt="The Commit changes box with a message typed in." width="520" height="540" loading="lazy"></a>
+    </figure>
+  </li>
+  <li>
+    <p>Check the <a href="https://github.com/anusadecisions/anusadecisions.github.io/actions">Actions page</a> for a green tick, the same as after adding a meeting.</p>
+  </li>
+</ol>
+<p>Each meeting’s folder also has a file called <code>_meeting.js</code>. It holds the meeting’s name, date, place, times and minutes link. Edit it the same way.</p>
+<div class="tip">
+  <p>The motion text uses a few marks:</p>
+  <p><code>**words**</code> shows the words in bold. A line starting <code>1.</code> is a numbered point. A line starting with four spaces and then <code>1.</code> is a sub-point.</p>
+  <p>Copy the pattern of the lines around your change.</p>
+</div>
+
+<h2 id="red-cross">Dealing with a red cross on GitHub</h2>
+<p>Before publishing, GitHub checks the files for common mistakes. If it finds one, it stops and shows a red cross on the Actions page. The public register keeps showing the last good version, so nothing breaks for the public.</p>
+<ol class="steps">
+  <li><p>On the <a href="https://github.com/anusadecisions/anusadecisions.github.io/actions">Actions page</a>, click the row with the red cross.</p></li>
+  <li>
+    <p>On the left, click <strong>deploy</strong>. Then click the step called <strong>Run npm run check</strong> to open it.</p>
+    <figure>
+      <a href="img/github-8-run-steps.jpg" title="Open full size"><img src="img/github-8-run-steps.jpg" alt="The steps of a publishing run, including Run npm run check." width="1280" height="617" loading="lazy"></a>
+    </figure>
+  </li>
+  <li><p>Read the lines that start with <code>error</code>. Each one names a file and says what’s wrong with it.</p></li>
+  <li><p>Fix the file the same way as <a href="#fix">fixing a mistake</a>. GitHub checks again by itself when you commit the fix.</p></li>
+</ol>
+<p>These are the errors you’re most likely to see:</p>
+<table>
+  <thead><tr><th>The error says</th><th>What to do</th></tr></thead>
+  <tbody>
+    <tr><td><code>minutesUrl is empty</code></td><td>The meeting has no link to its minutes. Find the minutes PDF on the ANUSA website and copy its address. In that meeting’s <code>_meeting.js</code>, paste it between the quotation marks after <code>minutesUrl</code>.</td></tr>
+    <tr><td><code>name "SRC 1, 2026" says 2026, but the meeting is dated 2027-…</code></td><td>The minutes still had last year’s heading. In <code>_meeting.js</code>, change the year in the name.</td></tr>
+    <tr><td><code>the same name</code> or <code>the same minutesUrl</code></td><td>Two meetings share a name or a minutes link. Usually one was copied from the other. Fix the newer meeting.</td></tr>
+    <tr><td><code>is indented 2 spaces, not a multiple of four</code></td><td>A sub-point has the wrong number of spaces in front of it. Sub-points need exactly four.</td></tr>
+    <tr><td><code>does not load</code></td><td>A quotation mark or comma went missing during an edit. Compare the file with another motion’s file and put it back.</td></tr>
+    <tr><td><code>id "5.1" does not match the file name</code></td><td>The number after <code>"id":</code> must match the file’s name. Make them the same.</td></tr>
+  </tbody>
+</table>
+<p>Lines that start with <code>warning</code> are worth reading, but they don’t stop anything.</p>
+<div class="tip"><p>Can’t work it out? It’s fine to leave it for a while. The public register stays on its last good version until the error is fixed.</p></div>
+<p>To publish again without changing anything, go to the <a href="https://github.com/anusadecisions/anusadecisions.github.io/actions">Actions page</a>. On the left, click <strong>Build &amp; Deploy</strong>. Then click <strong>Run workflow</strong>, and <strong>Run workflow</strong> again in the box that opens.</p>
+
+<h2 id="cant-read">Minutes the converter can’t read</h2>
+<p>The converter expects minutes laid out the way they were in 2026. For each motion it looks for, in order:</p>
+<ul>
+  <li>a heading like <strong>Motion 5.1: Title</strong></li>
+  <li><strong>Preamble</strong>, then <strong>Motion</strong> or <strong>Action</strong></li>
+  <li><strong>Mover:</strong> and <strong>Seconder:</strong></li>
+  <li>a result like <strong>Motion passes.</strong></li>
+</ul>
+<p>If it says <strong>No motions were found in this PDF</strong>, or many motions come out wrong:</p>
+<ul>
+  <li>Check you chose the SRC minutes, not the notice, the agenda or other minutes.</li>
+  <li>Try selecting some words in the PDF with your mouse. If you can’t, the PDF is a scanned picture and the converter can’t read it. Ask for a PDF saved straight from the original document.</li>
+  <li>If the minutes now use a different layout, ask whoever writes them to keep the headings in the list. Otherwise, someone who can code will need to adjust the converter. The technical notes are in the <a href="https://github.com/anusadecisions/anusadecisions.github.io#readme">README</a>.</li>
+</ul>
+<p>You can always correct a motion yourself in the converter before exporting. Open the motion and edit its boxes.</p>
+
+<h2 id="new-year">Starting a new year</h2>
+<p>There’s nothing to set up. The register sorts meetings by date. The first meeting you add in a new year starts that year’s section by itself.</p>
+<ul class="checklist">
+  <li>Get the GitHub password from the previous General Secretary.</li>
+  <li>Check you can open the <code>sa.gensec@anu.edu.au</code> inbox. GitHub sends sign-in codes and password resets there.</li>
+  <li><a href="#sign-in">Sign in to GitHub</a>, then change the password (see <a href="#handover">handing over</a>).</li>
+  <li>Bookmark <a href="#accounts">the pages you’ll use</a>.</li>
+  <li>At the first meeting, read the converter’s questions carefully. Minutes typed over last year’s can still have last year in the heading. The converter asks about this, and GitHub’s check catches it too.</li>
+  <li>Expect more name questions at the first few meetings. The converter remembers full names you confirm, but only within the same year, because the council changes.</li>
+</ul>
+
+<h2 id="handover">Handing over to the next General Secretary</h2>
+<p>Do this before you finish, ideally sitting together.</p>
+<ul class="checklist">
+  <li>Add any meetings that are still waiting, so your successor starts with none.</li>
+  <li>Check the account’s email is still <code>sa.gensec@anu.edu.au</code>. In GitHub, click the picture in the top-right corner, then <strong>Settings</strong>, then <strong>Emails</strong>.</li>
+  <li>Change the password: <strong>Settings</strong>, then <strong>Password and authentication</strong>. Give the new password to your successor in person, or through ANUSA’s password manager if there is one.</li>
+  <li>Make sure your successor can open the <code>sa.gensec@anu.edu.au</code> inbox. Without it they can’t sign in on a new computer.</li>
+  <li>Send them the link to this guide: <a href="https://anusadecisions.github.io/guide/">anusadecisions.github.io/guide</a>.</li>
+</ul>
+<div class="note"><p>The account doesn’t use an authenticator app. Sign-in codes go to the ANU inbox instead, which passes to the next General Secretary with the role. GitHub may one day require an authenticator app. If it does, set it up on a device that stays with the role, not a personal phone.</p></div>
+
+<h2 id="words">Words you’ll see</h2>
+<table>
+  <tbody>
+    <tr><th>Repository</th><td>GitHub’s word for a project’s set of files. The register’s is called <code>anusadecisions.github.io</code>.</td></tr>
+    <tr><th>Commit</th><td>A saved change. GitHub keeps every commit, with who made it and when.</td></tr>
+    <tr><th>Main branch</th><td>The version of the files that goes live. Always commit straight to it.</td></tr>
+    <tr><th>Actions</th><td>The GitHub page that shows your changes being checked and published.</td></tr>
+    <tr><th>Deploy</th><td>Publishing the register. It happens by itself after each commit.</td></tr>
+    <tr><th><code>_meeting.js</code></th><td>A meeting’s details: name, date, place, times and the link to its minutes.</td></tr>
+    <tr><th><code>5.1.js</code></th><td>One motion. The file name is the motion’s number in the minutes.</td></tr>
+  </tbody>
+</table>
+
+<footer>
+  <p>This guide lives in the <code>guide</code> folder of the register’s files on GitHub. If something changes, edit it there. For anyone changing how the register itself works, the technical notes are in the <a href="https://github.com/anusadecisions/anusadecisions.github.io#readme">README</a>.</p>
+</footer>
+
+</main>
+</body>
+</html>

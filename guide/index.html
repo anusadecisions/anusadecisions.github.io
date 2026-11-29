@@ -33,7 +33,7 @@
   strong { font-weight: 650; }
   code { font: 0.88em/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--wash); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; overflow-wrap: anywhere; }
   .lead { font-size: 1.1rem; color: var(--muted); margin: 0; }
-  .signoff { margin-top: 16px; color: var(--muted); font-style: italic; }
+  .signoff { margin-top: 16px; color: var(--ink); }
   nav.contents { background: var(--wash); border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; }
   nav.contents h2 { margin: 0 0 6px; border: 0; padding: 0; font-size: 1.05rem; }
   nav.contents ol { margin: 0; padding-left: 22px; }
@@ -85,12 +85,12 @@
 
 <header>
   <h1>Looking after the SRC Decisions Register</h1>
-  <p class="lead">A guide for the General Secretary. It covers everything you need to keep the register up to date after each SRC meeting. You don’t need to know how to code.</p>
-  <p class="signoff">Written for the 2027 General Secretary by the 2026 one. If something here doesn’t match what you see, or you get stuck, get in touch. I’d rather you ask than guess.</p>
+  <p class="lead">How to add SRC meetings to the Decisions Register, fix mistakes, and pass it on at the end of your term. No coding needed.</p>
+  <p class="signoff">I set up the register in 2026, and this is how I added each meeting. If a screen looks different from the pictures, or a step doesn’t work, let me know.<br>Malakai King, General Secretary 2026</p>
 </header>
 
 <div class="tip" id="summary">
-  <p><strong>In short.</strong> After each SRC meeting, once its minutes are on the ANUSA website:</p>
+  <p><strong>After each SRC</strong>, once the minutes are on the ANUSA website:</p>
   <ol>
     <li>Put the minutes PDF into the converter.</li>
     <li>Answer its questions, then export a zip file.</li>
@@ -126,13 +126,13 @@
 <p>The register holds only motions that <strong>passed</strong>, in their <strong>final, amended</strong> wording. It leaves out failed motions, the amendments themselves, and debate. The minutes are always the official record.</p>
 <p>You’ll use two things:</p>
 <ul>
-  <li><strong>The converter</strong> reads a minutes PDF and turns each passed motion into a small file. It asks you about anything it isn’t sure of.</li>
+  <li><strong>The converter</strong> reads a minutes PDF and turns each passed motion into a small file. Where the minutes are unclear, it asks you.</li>
   <li><strong>GitHub</strong> is the website that stores the register’s files. When you add files there, the register updates itself a few minutes later.</li>
 </ul>
 <p>In the pictures in this guide, the thing to click is circled in red. Click a picture to see it full size.</p>
 
 <h2 id="accounts">Your account and the pages you’ll use</h2>
-<p>The register has one GitHub account. It belongs to the General Secretary role, not to a person, so it passes from one General Secretary to the next.</p>
+<p>The register has one GitHub account. It’s a shared account that each General Secretary hands to the next.</p>
 <dl class="accounts">
   <dt>Username</dt><dd><code>anusadecisions</code></dd>
   <dt>Email</dt><dd><code>sa.gensec@anu.edu.au</code>, the General Secretary’s ANU inbox. You can sign in with this or the username.</dd>
@@ -150,7 +150,7 @@
     <tr><td>This guide</td><td><a href="https://anusadecisions.github.io/guide/">anusadecisions.github.io/guide</a></td></tr>
   </tbody>
 </table>
-<div class="tip"><p>Use a laptop or desktop computer, not a phone. Any up-to-date browser works. Some pictures here show GitHub in dark colours. Yours may be light, but everything is in the same place.</p></div>
+<div class="tip"><p>Use a laptop or desktop computer, not a phone. Any up-to-date browser works. Some pictures here show GitHub in dark colours. Yours may be light. The layout is the same.</p></div>
 
 <h2 id="sign-in">Signing in to GitHub</h2>
 <ol class="steps">
@@ -185,7 +185,7 @@
 <ul>
   <li>Download the minutes PDF from the ANUSA website, or use your own copy of the final minutes.</li>
   <li><a href="#sign-in">Sign in to GitHub</a> in the same browser.</li>
-  <li>Set aside about 20 minutes. Nothing goes public until the very end. If you stop partway, the converter keeps your answers in that browser.</li>
+  <li>Set aside about 20 minutes. Nothing is published until you upload to GitHub. If you need to stop, the converter saves your answers in that browser.</li>
 </ul>
 
 <h3>Turn the minutes into files</h3>
@@ -203,7 +203,7 @@
     </figure>
   </li>
   <li>
-    <p>Answer each question at the top of the page. Each one is something the minutes leave unclear, so the converter asks instead of guessing. They’re in the same order as the minutes.</p>
+    <p>Answer each question at the top of the page. These are the places where the minutes were unclear. They’re in the same order as the minutes.</p>
     <figure>
       <a href="img/converter-3-questions.jpg" title="Open full size"><img src="img/converter-3-questions.jpg" alt="The first two questions: the minutes link and a mover's full name." width="800" height="552" loading="lazy"></a>
     </figure>
@@ -233,7 +233,7 @@
     </figure>
   </li>
   <li>
-    <p>Scroll down to the list of motions. Click a motion’s title to open it, and check its title, mover and seconder. Whatever is in these boxes goes onto the register exactly as it is.</p>
+    <p>Scroll down to the list of motions. Click a motion’s title to open it, and check its title, mover and seconder. What’s in these boxes is what appears on the register.</p>
     <figure>
       <a href="img/converter-7-motion-card.jpg" title="Open full size"><img src="img/converter-7-motion-card.jpg" alt="One motion opened, showing its boxes." width="800" height="552" loading="lazy"></a>
     </figure>
@@ -272,10 +272,10 @@
     <figure>
       <a href="img/github-6-commit.jpg" title="Open full size"><img src="img/github-6-commit.jpg" alt="The Commit changes section, with a message typed in." width="1280" height="350" loading="lazy"></a>
     </figure>
-    <p>GitHub saves the files and shows the meeting’s folder. Publishing starts by itself.</p>
+    <p>GitHub saves the files and shows the meeting’s folder. The register starts updating straight away.</p>
   </li>
 </ol>
-<div class="tip"><p>“Commit” is GitHub’s word for saving a change. GitHub keeps every commit, so any mistake can be undone later.</p></div>
+<div class="tip"><p>“Commit” is GitHub’s word for saving a change. GitHub keeps a history of every commit, so a mistake can be undone.</p></div>
 
 <h2 id="check">Checking it went live</h2>
 <ol class="steps">
@@ -296,7 +296,6 @@
     <p>If the new meeting isn’t there, wait 10 minutes and reload the page. Browsers sometimes keep showing the old version for a while.</p>
   </li>
 </ol>
-<div class="done"><p>That’s the meeting done. You won’t need GitHub again until the next one.</p></div>
 
 <h2 id="fix">Fixing a mistake after it’s published</h2>
 <p>Each motion is one small file on GitHub. You can change it in your browser.</p>
@@ -343,7 +342,7 @@
 </div>
 
 <h2 id="red-cross">Dealing with a red cross on GitHub</h2>
-<p>Before publishing, GitHub checks the files for common mistakes. If it finds one, it stops and shows a red cross on the Actions page. The public register keeps showing the last good version, so nothing breaks for the public.</p>
+<p>Before publishing, GitHub checks the files for common mistakes. If it finds one, it stops and shows a red cross on the Actions page. The live register isn’t affected. It keeps showing the last version that passed the check.</p>
 <ol class="steps">
   <li><p>On the <a href="https://github.com/anusadecisions/anusadecisions.github.io/actions">Actions page</a>, click the row with the red cross.</p></li>
   <li>
@@ -368,7 +367,7 @@
   </tbody>
 </table>
 <p>Lines that start with <code>warning</code> are worth reading, but they don’t stop anything.</p>
-<div class="tip"><p>Can’t work it out? It’s fine to leave it for a while. The public register stays on its last good version until the error is fixed.</p></div>
+<div class="tip"><p>If you can’t fix it straight away, the live register stays on the last good version until you do.</p></div>
 <p>To publish again without changing anything, go to the <a href="https://github.com/anusadecisions/anusadecisions.github.io/actions">Actions page</a>. On the left, click <strong>Build &amp; Deploy</strong>. Then click <strong>Run workflow</strong>, and <strong>Run workflow</strong> again in the box that opens.</p>
 
 <h2 id="cant-read">Minutes the converter can’t read</h2>
@@ -388,7 +387,7 @@
 <p>You can always correct a motion yourself in the converter before exporting. Open the motion and edit its boxes.</p>
 
 <h2 id="new-year">Starting a new year</h2>
-<p>There’s nothing to set up. The register sorts meetings by date. The first meeting you add in a new year starts that year’s section by itself.</p>
+<p>You don’t need to set anything up for a new year. Meetings are sorted by date, so the first meeting of 2027 starts a 2027 section automatically.</p>
 <ul class="checklist">
   <li>Get the GitHub password from the previous General Secretary.</li>
   <li>Check you can open the <code>sa.gensec@anu.edu.au</code> inbox. GitHub sends sign-in codes and password resets there.</li>
@@ -407,7 +406,7 @@
   <li>Make sure your successor can open the <code>sa.gensec@anu.edu.au</code> inbox. Without it they can’t sign in on a new computer.</li>
   <li>Send them the link to this guide: <a href="https://anusadecisions.github.io/guide/">anusadecisions.github.io/guide</a>.</li>
 </ul>
-<div class="note"><p>The account doesn’t use an authenticator app. Sign-in codes go to the ANU inbox instead, which passes to the next General Secretary with the role. GitHub may one day require an authenticator app. If it does, set it up on a device that stays with the role, not a personal phone.</p></div>
+<div class="note"><p>The account doesn’t use an authenticator app. Sign-in codes go to the ANU inbox instead, which passes to the next General Secretary with the role. If GitHub ever makes an authenticator app compulsory, put it on a device that gets handed over with the role.</p></div>
 
 <h2 id="words">Words you’ll see</h2>
 <table>

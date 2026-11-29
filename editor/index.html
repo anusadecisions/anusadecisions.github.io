@@ -65,8 +65,6 @@ tr.damaged td { color: var(--del); }
 .msg { font-size: 13.5px; margin: 6px 0; }
 .msg:empty { display: none; }
 .btns { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
-.steps { padding-left: 20px; margin: 6px 0 10px; }
-.steps li { margin-bottom: 4px; }
 label.drop { display: block; border: 1px dashed #777; padding: 16px; text-align: center; cursor: pointer; }
 label.drop.over { background: var(--tint); }
 label.drop input { display: none; }
@@ -188,7 +186,6 @@ dialog select { width: 100%; }
 #mt-list { list-style: none; margin: 6px 0; padding: 0; max-height: 40vh; overflow: auto; border-top: 1px solid var(--rule); }
 #mt-list button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--rule); padding: 5px 4px; }
 #d-style { margin-top: 10px; display: block; }
-#one-motion { margin-top: 12px; }
 .m-order { display: inline-flex; gap: 4px; }
 .m-order button { padding: 0 6px; border: 1px solid #999; }
 .m-reorder { white-space: nowrap; }
@@ -364,13 +361,13 @@ span.swatch { display: inline-block; }
           <button id="d-con">Constitution</button>
         </div>
       </section>
-      <section class="dgroup" id="word-group">
+      <section class="dgroup">
         <h2>Word copies, and edits from Word</h2>
         <p class="hint">To get wording marked up, send someone a Word copy or any document above. They can edit it in Word or Google Docs, with or without Track Changes. Put the file they send back in the box below. Each edit becomes a proposed change for you to check.</p>
         <div class="btns">
           <button id="d-word-copies">Download the Word copies</button>
         </div>
-        <p class="hint" id="word-copies-hint">Keep these two files in the Drive with the backups. They're the official text as normal Word documents, so it can still be edited if this editor isn't available.</p>
+        <p class="hint">Keep these two files in the Drive with the backups. They're the official text as normal Word documents, so it can still be edited if this editor isn't available.</p>
         <label id="word-drop" class="drop">Bring back edits from Word. Choose the .docx or drop it here.<input id="word-file" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label>
         <p id="word-msg" class="msg"></p>
       </section>

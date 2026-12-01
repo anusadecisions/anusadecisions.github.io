@@ -1304,6 +1304,8 @@ function parseMotions(pages, log) {
         /^(?:Mover\s*:|Moved\b[^:]{0,20}:)/i.test(t)
         || /^Item\s+\d+\s*[:.–—-]/i.test(t)
         || /^1\.\s/.test(t)
+        // A line that is nothing but a verdict: the motion above is finished.
+        || /^(?:(?:The\s+)?Motion\s+(?:\d+\.\d+\s+)?(?:is\s+)?(?:pass(?:es|ed)|carri(?:es|ed)|fail(?:s|ed)|laps(?:es|ed)|withdrawn)|pass(?:es|ed)|carried|fail(?:s|ed))(?:\s+unanimously|\s+as\s+amended)?\s*\.?$/i.test(t)
         || (/^(?:Motion|Actions?)\s*:?\s*$/i.test(t) && k !== since.length - 1));
       const insideMotion = last && !last.originalText && !begun;
       if (obMatch && !insideMotion) {
@@ -1468,7 +1470,9 @@ function detectBlocGroupings(pages, log) {
     // mentioned as withdrawn part-way through isn't the procedural's result.
     const lost = /\b(?:fails?|failed|lost|not\s+carried)\b|\bwithdrawn\s*\.?\s*$/i;
     const next = lines.slice(at + 1).find(l => l.trim() && !/^(?:Mover|Seconder)\s*:/i.test(l.trim())) || '';
-    if (/\bprocedural\b/i.test(line) && (lost.test(line) || /^(?:procedural\s+(?:motion\s+)?)?(?:fails?|failed|lost)\b/i.test(next.trim()))) continue;
+    // One that says it passed did pass, whatever other words are on the line.
+    if (/\bprocedural\b/i.test(line) && !/\b(?:pass(?:es|ed)|carri(?:es|ed))\s*\.?\s*$/i.test(line)
+        && (lost.test(line) || /^(?:procedural\s+(?:motion\s+)?)?(?:fails?|failed|lost)\b/i.test(next.trim()))) continue;
 
     // Extract all motion numbers (like 7.3, 7.4, 7.5) mentioned in this
     // line, expanding ranges: "6.14-6.16" is 6.14, 6.15 and 6.16.
@@ -1591,14 +1595,12 @@ function parseMotionBlock(lines, fullBlockText, log) {
   // Usually the warning sits between the title and the "Preamble" marker,
   // where it would otherwise be dropped. It may wrap over several lines.
   const headEnd = preambleStart !== -1 ? preambleStart : (motionMarker !== -1 ? motionMarker : 0);
-  // "TW" and "CW" count in any case when a colon or dash follows ("Cw: …"),
-  // and without one only in capitals as a word of their own, or "Two weeks
-  // ago…" reads as a warning.
+  // "TW" and "CW" count in any case, but only as words of their own: "Two
+  // weeks ago…" and "CWA members…" are not warnings.
   const CW_LONG = String.raw`(?:Content|Trigger)\s+Warning\s*[:–—-]?`;
   const CW_PAIR = String.raw`(?:TW|CW)(?:\s*\/\s*(?:TW|CW))?`;
   const cwAt = (str, tail, flags) => str.match(new RegExp(String.raw`^\s*${CW_LONG}\s*${tail}`, flags + 'i'))
-    || str.match(new RegExp(String.raw`^\s*${CW_PAIR}\s*[:;–—-]\s*${tail}`, flags + 'i'))
-    || str.match(new RegExp(String.raw`^\s*${CW_PAIR}(?![A-Za-z0-9])\s*${tail}`, flags));
+    || str.match(new RegExp(String.raw`^\s*${CW_PAIR}(?![A-Za-z0-9])\s*[:;–—-]?\s*${tail}`, flags + 'i'));
   const headCw = cwAt(text.substring(0, headEnd), String.raw`([\s\S]*)$`, 'm');
   if (headCw) contentWarning = headCw[1].replace(/\s+/g, ' ').trim();
   const cwMatch = contentWarning ? null : cwAt(preamble, String.raw`([^\n]*)`, '');
@@ -2045,7 +2047,15 @@ function detectOutcome(m, src) {
     // "Motion 5.2 was withdrawn." under Motion 5.1 is about 5.2.
     const naming = /^(?:the\s+)?(?:substantive\s+)?(?:blocc?ed\s+)?motions?\s+\d+\.\d+\b/i.test(l.text);
     if (naming && !(l.text.match(/\d+\.\d+/g) || []).includes(String(m.id))) continue;
-    const hit = OUTCOME.find(([re]) => re.test(l.text));
+    // When a line names motions, only the sentence that names this one counts
+    // ("Motion 5.3 passes. Motion 5.4 fails."), and only as a bare verdict:
+    // "Motion 5.1 passed at SRC 2 as well, so…" is someone speaking.
+    let said = l.text;
+    if (naming) {
+      said = (l.text.split(/(?<=[.!?;])\s+/).find(p => (p.match(/\d+\.\d+/g) || []).includes(String(m.id))) || '').trim();
+      if (!/^(?:the\s+)?(?:substantive\s+)?(?:blocc?ed\s+)?motions?\s+\d+\.\d+(?:\s*(?:,|&|and|,\s*and)\s*\d+\.\d+)*\s+(?:is\s+|are\s+|was\s+|were\s+)?(?:pass(?:es|ed)?|carri(?:es|ed)|fail(?:s|ed)?|laps(?:es|ed)|withdrawn)(?:\s+(?:unanimously|as\s+amended|en\s+bloc))*\s*[.!;]?$/i.test(said)) continue;
+    }
+    const hit = OUTCOME.find(([re]) => re.test(said));
     if (hit && standsAlone(i)) { m.status = hit[1]; m.outcomeLine = l.text; return; }
   }
   // A bare "Passes." counts only when it doesn't close a procedural motion.

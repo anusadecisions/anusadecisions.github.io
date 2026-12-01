@@ -191,18 +191,20 @@ without a question. These rules came from it; change them with care.
   save…" in the third sentence of a speech is not the amendment's outcome.
   Inside a speech only a whole sentence that is nothing but the verdict counts
   ("Amendment passes.").
-- **"TW" and "CW" count in any case with a colon or dash after ("Cw: …"), and
-  without one only in capitals as words of their own.** "Two weeks ago…" and
-  "CWA members…" are preamble. "Content warning" may be any case.
+- **"TW" and "CW" count only as words of their own,** in any case. "Two weeks
+  ago…" and "CWA members…" are preamble.
 - **An empty "Mover:" or "Seconder:" stays empty** and is asked about. It
   doesn't take the next line as the name.
 - **A heading is "Motion 5.1" then a colon or a dash** (hyphen, en or em).
   Anything else is caught by the numbering-gap question. "Motion: Title" with
   no number is an Other Business motion (`OB.1`), unless the numbered motion
   above it hasn't begun its text yet (no numbered point, "Motion" marker,
-  mover or next agenda item), where it is the label of that motion's text.
+  mover, verdict or next agenda item), where it is the label of that motion's
+  text.
 - **An outcome that names a motion is that motion's.** "Motion 5.2 was
-  withdrawn." printed under Motion 5.1 says nothing about 5.1.
+  withdrawn." printed under Motion 5.1 says nothing about 5.1. A line that
+  names motions counts only as a bare verdict ("Motion 5.3 passes. Motion 5.4
+  fails."), sentence by sentence.
 - **Only a heading that says "foreshadowed procedural motion" is skipped.**
 - **A failed procedural to move motions en bloc makes no bloc,** and a bloc
   left with one exported motion is dropped at export.

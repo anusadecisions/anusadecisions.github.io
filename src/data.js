@@ -30,20 +30,21 @@ const modules = import.meta.glob('../data/decisions/*/*/*.js', { eager: true });
 const meetingModules = import.meta.glob('../data/decisions/*/*/_meeting.js', { eager: true });
 
 // { "2025-02-26": { name, date, location, duration, minutesUrl } }
-export const meetingMeta = {};
+// No prototype, so a link to "#/m/constructor" finds nothing, as it should.
+export const meetingMeta = Object.create(null);
 for (const [path, mod] of Object.entries(meetingModules)) {
   const meetingDate = path.split('/')[4];
   meetingMeta[meetingDate] = mod.default;
 }
 
 // { year: { meetingDate: [decisions] } }
-const _byMeeting = {};
+const _byMeeting = Object.create(null);
 for (const [path, mod] of Object.entries(modules)) {
   if (path.includes('/_meeting.js')) continue;
   const parts = path.split('/');
   const year = parts[3];
   const meeting = parts[4];
-  _byMeeting[year] ||= {};
+  _byMeeting[year] ||= Object.create(null);
   _byMeeting[year][meeting] ||= [];
   _byMeeting[year][meeting].push(mod.default);
 }

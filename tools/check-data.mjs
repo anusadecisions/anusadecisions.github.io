@@ -50,6 +50,7 @@ function strayEntry(where, entry, place) {
   if (/\.zip$/i.test(name)) return err(where, `delete this zip file. Upload the files that are inside it instead (open the zip first).`);
   if (entry.isDirectory() && place === 'meeting') return err(where, `a folder has been uploaded inside the meeting's folder, probably by dragging the whole folder. Delete this folder, then upload the files that are in it.`);
   if (/\.js$/i.test(name) && place !== 'meeting') return err(where, `this file is in the wrong place. Each meeting's files go in their own folder named with the meeting's date, like ${rel('2027', '2027-03-24')}. Delete it and upload it into the meeting's folder.`);
+  if (entry.isDirectory() && place === 'top' && /\d/.test(name)) return err(where, `a year folder's name must be the 4 digits of the year and nothing else, like 2027. This one is called "${name}". Delete it and upload the meeting again through the converter's link, which opens the right folder.`);
   if (entry.isDirectory()) return err(where, `this folder is in the wrong place. Meeting folders go inside a year folder, like ${rel('2027', '2027-03-24')}.`);
   return err(where, `delete this file. Only the converter's .js files belong here.`);
 }
@@ -95,11 +96,12 @@ for (const yearEntry of top) {
     }
 
     const motions = [];
+    const unreadable = []; // there, but broken: already reported, so not "missing"
     let meeting = null;
     for (const file of jsFiles) {
       const where = rel(year, date, file);
       const data = await load(path.join(base, year, date, file), where);
-      if (!data) continue;
+      if (!data) { unreadable.push(file.replace(/\.js$/, '')); continue; }
       if (file === '_meeting.js') {
         meeting = data;
         checkMeeting(data, date, where);
@@ -130,10 +132,10 @@ for (const yearEntry of top) {
     if (meeting && Array.isArray(meeting.motions)) {
       const listed = meeting.motions.map(String);
       const present = motions.map(m => m.file.replace(/\.js$/, ''));
-      const missing = listed.filter(id => !present.includes(id));
+      const missing = listed.filter(id => !present.includes(id) && !unreadable.includes(id));
       const extra = present.filter(id => !listed.includes(id));
-      if (missing.length) err(folder, `${missing.map(id => `${id}.js`).join(', ')} ${missing.length === 1 ? 'is' : 'are'} missing. The converter exported ${missing.length === 1 ? 'it' : 'them'} but ${missing.length === 1 ? 'it wasn’t' : 'they weren’t'} uploaded. Upload ${missing.length === 1 ? 'it' : 'them'} into this folder.`);
-      if (extra.length) err(folder, `${extra.map(id => `${id}.js`).join(', ')} ${extra.length === 1 ? 'isn’t' : 'aren’t'} in this meeting's list of motions. If ${extra.length === 1 ? 'it is' : 'they are'} left over from an earlier upload, delete ${extra.length === 1 ? 'it' : 'them'}.`);
+      if (missing.length) err(folder, `${missing.map(id => `${id}.js`).join(', ')} ${missing.length === 1 ? 'is' : 'are'} missing. The converter exported ${missing.length === 1 ? 'it' : 'them'} but ${missing.length === 1 ? 'it wasn’t' : 'they weren’t'} uploaded. Upload ${missing.length === 1 ? 'it' : 'them'} into this folder. If you deleted ${missing.length === 1 ? 'it' : 'them'} on purpose, take ${missing.map(id => `"${id}"`).join(', ')} out of the "motions" list in _meeting.js too.`);
+      if (extra.length) err(folder, `${extra.map(id => `${id}.js`).join(', ')} ${extra.length === 1 ? 'isn’t' : 'aren’t'} in this meeting's list of motions. If ${extra.length === 1 ? 'it is' : 'they are'} left over from an earlier upload, delete ${extra.length === 1 ? 'it' : 'them'}. If ${extra.length === 1 ? 'it belongs' : 'they belong'} here, add ${extra.map(id => `"${id}"`).join(', ')} to the "motions" list in _meeting.js.`);
     }
 
     checkBlocs(motions.map(m => m.data), folder);
@@ -146,6 +148,7 @@ async function load(file, where) {
   try {
     const data = (await import(pathToFileURL(file).href)).default;
     if (!data || typeof data !== 'object') { err(where, `this file doesn't start with "export default {". Compare it with another file and put that line back.`); return null; }
+    checkSource(fs.readFileSync(file, 'utf8'), where);
     return data;
   } catch (e) {
     err(where, `this file is broken, so it can't be read. ${diagnose(fs.readFileSync(file, 'utf8'))}`);
@@ -158,7 +161,7 @@ function diagnose(src) {
   const at = (i, what) => `Line ${i + 1}: ${what}`;
   // Curly quotes where straight ones are needed, around a field name or value.
   for (let i = 0; i < lines.length; i++) {
-    if (/^\s*[“”]|[“”]\s*:|:\s*[“”]|[“”]\s*,?\s*$/.test(lines[i])) {
+    if (/^\s*[“”]|^\s*"?[A-Za-z]+[“”]\s*:|^\s*["“”]?[A-Za-z]+["“”]?\s*:\s*[“”]|[“”]\s*,?\s*$/.test(lines[i])) {
       return at(i, `a curly quote (“ or ”) has replaced a straight quote (") at the start or end of a value. Change it back to a straight " quote.`);
     }
   }
@@ -166,6 +169,10 @@ function diagnose(src) {
   for (let i = 1; i < lines.length - 1; i++) {
     const t = lines[i].trim();
     if (!t || t === '};' || t === '}' || /^export default \{$/.test(t)) continue;
+    if (/^"motions":/.test(t)) {
+      if (!/^"motions":\s*\[\s*(?:"[^"]*"\s*,\s*)*(?:"[^"]*"\s*,?\s*)?\],?$/.test(t)) return at(i, `the "motions" line should look like "motions": ["5.1", "5.2"], with each number in straight " quotes and a comma between them.`);
+      continue;
+    }
     if (!/^"[A-Za-z]+":/.test(t)) {
       return at(i, `this line should start with a field name in quotes, like "title":. If you pressed Enter inside the text, join the line back on to the one above. To start a new paragraph or point inside the text, type \\n instead of pressing Enter.`);
     }
@@ -201,7 +208,7 @@ function checkMeeting(m, date, where) {
   }
   for (const k of MEETING_REQUIRED) if (typeof m[k] !== 'string') err(where, `"${k}" is missing. Add it back, in quotes.`);
   if ('motions' in m && !(Array.isArray(m.motions) && m.motions.every(x => typeof x === 'string'))) err(where, `"motions" should be a list like ["5.1", "5.2"].`);
-  if (m.date !== date) err(where, `the date "${m.date}" doesn't match the folder's name, ${date}. They must be the same.`);
+  if (m.date !== date) err(where, `the date "${m.date}" doesn't match the folder's name, ${date}. They must be the same. If ${date} is right, change the date here back to "${date}". If the folder's date is wrong, put the minutes through the converter again with the right date, upload through its link, then delete this folder.`);
   if (!m.name) err(where, 'the meeting has no name.');
   // Minutes typed over last year's keep last year's heading, and then link
   // to last year's file. Nothing else would notice.
@@ -209,13 +216,16 @@ function checkMeeting(m, date, where) {
   const year = String(date).slice(0, 4);
   if (m.name && !named) warn(where, `the name "${m.name}" isn't written like "SRC 3, ${year}".`);
   if (named && named[2] !== year) err(where, `the name "${m.name}" says ${named[2]}, but the meeting is dated ${date}. Change the year in the name.`);
-  const urlFile = decodeURIComponent(String(m.minutesUrl || '').split('/').pop());
+  const lastPart = String(m.minutesUrl || '').split('/').pop();
+  let urlFile = lastPart;
+  try { urlFile = decodeURIComponent(lastPart); } catch { /* a stray "%": compare the name as it is */ }
   const urlYear = urlFile.match(/20\d\d/);
   if (urlYear && urlYear[0] !== year) warn(where, `the minutes link is to a file that says ${urlYear[0]} ("${urlFile}"), but the meeting is dated ${date}. Check it's the right minutes.`);
   const urlNum = urlFile.match(/SRC[-_ ]?(\d+)/i);
   if (named && urlNum && urlNum[1] !== named[1]) warn(where, `the minutes link is to a file that says SRC ${urlNum[1]} ("${urlFile}"), but this is ${m.name}. Check it's the right minutes.`);
   if (!m.minutesUrl) err(where, 'minutesUrl is empty. Paste the link to the published minutes PDF between the quotes.');
   else if (!/^https:\/\/\S+$/.test(m.minutesUrl)) err(where, `minutesUrl should be a full web address starting https://. It is "${m.minutesUrl}".`);
+  else if (m.minutesUrl.includes('#')) err(where, `minutesUrl should end where the file's name ends. Remove "${m.minutesUrl.slice(m.minutesUrl.indexOf('#'))}" from the end. The register adds each motion's page number by itself.`);
   if (!m.location) warn(where, 'the location is empty.');
   if (!/^\d{1,2}:\d{2} [ap]m – \d{1,2}:\d{2} [ap]m$/.test(m.duration || '')) warn(where, `the duration "${m.duration}" isn't written like "6:15 pm – 8:32 pm".`);
 }
@@ -227,7 +237,7 @@ function checkMotion(d, file, where) {
     err(where, s ? `"${k}" should be spelt "${s}". As it is, the site ignores it.` : `"${k}" isn't a field the register uses. Remove that line.`);
   }
   for (const k of MOTION_REQUIRED) if (!(k in d)) err(where, `"${k}" is missing. Copy that line from another motion's file and fill it in.`);
-  if (typeof d.id !== 'string') err(where, `the id needs quotes around it, like "id": "${d.id}".`);
+  if (typeof d.id !== 'string') err(where, `the id needs quotes around it, like "id": "${file.replace(/\.js$/, '')}".`);
   else if (`${d.id}.js` !== file) err(where, `the id "${d.id}" doesn't match the file's name. The file should be called ${d.id}.js. If this file is a second copy, delete it.`);
   if (d.status !== 'Passed') err(where, typeof d.status === 'string' && d.status.toLowerCase() === 'passed'
     ? `the status must be "Passed", with a capital P.`
@@ -253,24 +263,44 @@ function checkMotion(d, file, where) {
     d[k].split('\n').forEach((line, i) => {
       if (!line.trim()) return;
       const lead = line.match(/^\s*/)[0];
-      if (lead.includes('\t')) { err(where, `${k}, line ${i + 1}: a tab is used for indenting. Use four spaces instead.`); prev = 0; return; }
+      // In GitHub's editor the whole text is one line, so "line 3" alone can't
+      // be found. Quote the start of the part that's wrong as well.
+      const at = `${k}, at "${line.trim().slice(0, 40)}"`;
+      if (lead.includes('\t')) { err(where, `${at}: a tab is used for indenting. Use four spaces instead.`); prev = 0; return; }
       const indent = lead.length;
-      if (indent % 4 !== 0) err(where, `${k}, line ${i + 1}: a sub-point needs exactly four spaces before it (it has ${indent}).`);
-      else if (indent > prev + 4) err(where, `${k}, line ${i + 1}: this jumps ${indent - prev} spaces deeper than the line before. Each level of sub-point is four more spaces.`);
-      if (indent > 0 && /^\s+(?:[a-z]|[ivx]+)\.\s/i.test(line)) warn(where, `${k}, line ${i + 1}: write "1." for sub-points. The site letters them a, b, c by itself.`);
+      if (indent % 4 !== 0) err(where, `${at}: a sub-point needs exactly four spaces before it (it has ${indent}).`);
+      else if (indent > prev + 4) err(where, `${at}: this jumps ${indent - prev} spaces deeper than the line before. Each level of sub-point is four more spaces.`);
+      if (indent > 0 && /^\s+(?:[a-z]|[ivx]+)\.\s/i.test(line)) warn(where, `${at}: write "1." for sub-points. The site letters them a, b, c by itself.`);
       prev = indent;
     });
     if (/<pre><code>/.test(marked.parse(d[k]))) err(where, `${k}: part of the text has too many spaces in front of it and would show as a grey box.`);
     const leftover = d[k].match(/^.*\b(?:CW|TW|content warning|trigger warning)\s*:.*$/im);
     if (leftover) warn(where, `${k} may still hold a content warning: "${leftover[0].trim().slice(0, 70)}". Content warnings go in their own "contentWarning" line.`);
-    if (/<\/?[a-z][^>]*>/i.test(d[k])) warn(where, `${k} contains an HTML tag. The site shows it as plain text.`);
+    if (/<\/?[a-z][^>]*>/i.test(d[k].replace(/<https?:\/\/[^>\s]+>/gi, ''))) warn(where, `${k} contains an HTML tag. The site shows it as plain text.`);
+  }
+}
+
+// Slips that still load, but publish something other than what was typed.
+function checkSource(src, where) {
+  // A single backslash before an ordinary letter vanishes: "AC\DC" shows as
+  // "ACDC". The ones the files use on purpose are \n, \" and \\.
+  const stray = src.replace(/\\\\/g, '').match(/\\([^n"'rtu\n])/);
+  if (stray) err(where, `there's a backslash (\\) before "${stray[1]}". It would disappear on the register. If the text needs a backslash, type two (\\\\). Otherwise delete it.`);
+  // The same field twice: only the last one is used, silently.
+  const seen = new Set();
+  for (const line of src.split('\n')) {
+    const k = /^\s*"([A-Za-z]+)":/.exec(line)?.[1];
+    if (!k) continue;
+    if (seen.has(k)) { err(where, `"${k}" is in this file twice. Only the last one is used. Delete the one that's wrong.`); break; }
+    seen.add(k);
   }
 }
 
 function checkBlocs(motions, folder) {
   const blocs = new Map();
   for (const d of motions) {
-    if (!d.bloc) continue;
+    // A bloc that isn't text has already been reported by checkMotion.
+    if (!d.bloc || typeof d.bloc !== 'string') continue;
     if (!blocs.has(d.bloc)) blocs.set(d.bloc, []);
     blocs.get(d.bloc).push(d);
   }
@@ -302,6 +332,9 @@ for (const [year, list] of meetingsByYear) {
     }
   }
 }
+
+// An empty register would publish as a blank page. Nobody means to do that.
+if (!motionCount) err('data/decisions', `there are no motions at all, so the register would be empty. If a folder was deleted by mistake, ask someone comfortable with GitHub to bring it back from the history.`);
 
 // On GitHub, also report each problem as an annotation, which shows on the
 // run's summary page without opening the log.

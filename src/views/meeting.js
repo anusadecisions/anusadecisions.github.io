@@ -1,10 +1,19 @@
 import { meetingMeta, badge, esc } from '../data.js';
 import { decisionHash, isPlainClick } from '../routes.js';
 
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
 export function renderMeeting(meetingDate, decisions, { onDecisionClick }) {
   const meta = meetingMeta[meetingDate] || {};
   // Only a web address may become the minutes link.
   const minutesUrl = /^https?:\/\//i.test(meta.minutesUrl || '') ? meta.minutesUrl : '';
+
+  // "2026-09-30" reads better as "Wednesday 30 September 2026".
+  const when = /^\d{4}-\d{2}-\d{2}$/.test(meta.date || '') ? new Date(meta.date + 'T00:00:00Z') : null;
+  const dateText = when && !isNaN(when)
+    ? `${DAYS[when.getUTCDay()]} ${when.getUTCDate()} ${MONTHS[when.getUTCMonth()]} ${when.getUTCFullYear()}`
+    : meta.date;
 
   const el = document.createElement('div');
   el.className = 'detail-content';
@@ -14,8 +23,8 @@ export function renderMeeting(meetingDate, decisions, { onDecisionClick }) {
       <h1 class="detail-title" tabindex="-1">${esc(meta.name || meetingDate)}</h1>
     </div>
 
-    <div class="detail-meta-grid" style="grid-template-columns:1fr 1fr 1fr">
-      <div class="meta-item"><div class="meta-label">Date</div><div class="meta-value">${esc(meta.date) || '—'}</div></div>
+    <div class="detail-meta-grid">
+      <div class="meta-item"><div class="meta-label">Date</div><div class="meta-value">${esc(dateText) || '—'}</div></div>
       <div class="meta-item"><div class="meta-label">Location</div><div class="meta-value">${esc(meta.location) || '—'}</div></div>
       <div class="meta-item"><div class="meta-label">Duration</div><div class="meta-value">${esc(meta.duration) || '—'}</div></div>
     </div>

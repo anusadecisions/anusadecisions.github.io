@@ -10,7 +10,8 @@ import path from 'node:path';
 // Constitution and Regulations (built in another repository; see README). They are copied after
 // the bundle is written, so neither Vite nor the single-file plugin rewrites
 // them, and they keep working when opened straight from the folder.
-const STATIC = ['tools/minutes-converter.html', 'guide', 'editor'];
+// 404.html is what GitHub Pages shows for an address that doesn't exist.
+const STATIC = ['tools/minutes-converter.html', 'guide', 'editor', '404.html'];
 function publishStatic() {
   return {
     name: 'publish-static',

@@ -4,6 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1.0">
   <title>ANUSA SRC Decisions Register</title>
+  <meta name="description" content="Every motion passed by the ANUSA Student Representative Council, in its final wording, searchable and linked to the official minutes.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ANUSA">
+  <meta property="og:title" content="ANUSA SRC Decisions Register">
+  <meta property="og:description" content="Every motion passed by the ANUSA Student Representative Council, in its final wording, searchable and linked to the official minutes.">
+  <meta property="og:url" content="https://anusadecisions.github.io/">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231a2e6e'/%3E%3Cpath d='M9 16.5l5 5 9-11' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Roboto+Slab:wght@400;600;700&display=swap" rel="stylesheet">
@@ -72,7 +79,7 @@
       padding: .45rem .7rem;
       font-size: .875rem;
       font-family: 'Roboto', sans-serif;
-      border: 1px solid #d0d0d0;
+      border: 1px solid #8a8a8a;
       border-radius: 6px;
       background: #fafafa;
       color: #333;
@@ -80,10 +87,10 @@
     .search-wrap { flex: 1; position: relative; display: flex; align-items: center; }
     .search-wrap input { flex: 1; padding-right: 2rem; }
     .search-clear {
-      position: absolute; right: .5rem;
+      position: absolute; right: .1rem;
       background: none; border: none; cursor: pointer;
       color: #6b6b6b; font-size: 1.1rem; line-height: 1;
-      padding: 0; display: none;
+      padding: .3rem .5rem; display: none;
     }
     .search-clear:hover { color: #333; }
     .search-wrap.has-value .search-clear { display: block; }
@@ -116,6 +123,42 @@
       overflow-y: auto;
       border-right: 1px solid #e0e0e0;
       background: #fff;
+    }
+
+    /* Year headings appear once the register spans more than one year. */
+    .year-heading {
+      width: 100%;
+      display: flex;
+      align-items: baseline;
+      gap: .6rem;
+      padding: .6rem 1rem;
+      background: #1a2e6e;
+      color: #fff;
+      border: none;
+      border-bottom: 1px solid #14235a;
+      font-family: inherit;
+      font-size: .95rem;
+      text-align: left;
+      cursor: pointer;
+    }
+    .year-heading:hover { background: #24398a; }
+    .year-heading:focus-visible { outline-color: #fff; outline-offset: -3px; }
+    .year-heading-name { font-weight: 700; }
+    .year-heading-count { font-size: .78rem; opacity: .85; }
+    .year-heading-arrow { margin-left: auto; transition: transform .15s; }
+    .year-heading[aria-expanded="true"] .year-heading-arrow { transform: rotate(90deg); }
+
+    /* For keyboard users: shown only when focused. */
+    .skip-back {
+      position: absolute;
+      left: -9999px;
+    }
+    .skip-back:focus {
+      position: static;
+      display: inline-block;
+      margin-bottom: .75rem;
+      color: #1a2e6e;
+      font-size: .875rem;
     }
 
     .meeting-group { }
@@ -175,6 +218,7 @@
       color: #1a2e6e;
       line-height: 1.3;
       margin-bottom: .25rem;
+      overflow-wrap: anywhere;
     }
     .row-meta {
       display: flex;
@@ -270,6 +314,7 @@
       color: #1a2e6e;
       line-height: 1.25;
       margin-bottom: .75rem;
+      overflow-wrap: anywhere;
     }
     .detail-badges { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem }
 
@@ -316,6 +361,9 @@
       line-height: 1.7;
       overflow-wrap: break-word;
     }
+    .markdown-body { overflow-wrap: anywhere }
+    .markdown-body table { display: block; overflow-x: auto; border-collapse: collapse; margin-bottom: .75rem }
+    .markdown-body th, .markdown-body td { border: 1px solid #ddd; padding: .3rem .6rem; text-align: left; vertical-align: top; overflow-wrap: normal }
     .markdown-body p { margin-bottom: .75rem }
     .markdown-body p:last-child { margin-bottom: 0 }
     .markdown-body ol, .markdown-body ul { padding-left: 1.5rem; margin-bottom: .75rem }
@@ -498,7 +546,9 @@
         padding: .6rem 1rem;
         gap: .5rem;
       }
-      .filters input  { flex: 1 1 100% }
+      /* Under 16px, iPhones zoom the whole page when the box is tapped. */
+      .filters input  { flex: 1 1 100%; font-size: 1rem }
+      .skip-back { display: none }
 
       .workspace {
         flex-direction: column;
@@ -560,6 +610,7 @@
     <nav class="list-panel" id="listPanel" aria-label="Passed motions by meeting"></nav>
     <main class="detail-panel mobile-hidden" id="detailPanel">
       <button class="back-btn" id="backBtn">← All decisions</button>
+      <a href="#listPanel" class="skip-back" id="skipBack">← Back to the list</a>
       <div id="detailBody">
         <div class="detail-empty">Select a meeting or decision to view details.</div>
       </div>

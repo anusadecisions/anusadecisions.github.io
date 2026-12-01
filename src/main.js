@@ -12,13 +12,19 @@ const filtersBar   = document.getElementById('filtersBar');
 const searchInput  = document.getElementById('searchInput');
 const searchClear  = document.getElementById('searchClear');
 const searchWrap   = searchInput.closest('.search-wrap');
+const skipBack     = document.getElementById('skipBack');
+
+// Years the reader has folded away in the list.
+const foldedYears = new Set();
 
 // ── Navigation state ──────────────────────────────────────────────────────────
 // Stack entries: { type: 'meeting'|'decision', meetingDate, decision? }
 let navStack = [];
 
 const currentView = () => navStack[navStack.length - 1] ?? null;
-const isMobile    = () => window.innerWidth <= 640;
+// The same test the stylesheet uses, so the two can't disagree.
+const mobileQuery = window.matchMedia('(max-width: 640px)');
+const isMobile    = () => mobileQuery.matches;
 
 // ── Routing ───────────────────────────────────────────────────────────────────
 // Hash routing (not paths) because GitHub Pages serves no rewrites: a real path
@@ -40,7 +46,10 @@ function linkTo(el, view) {
   el.addEventListener('click', (e) => {
     if (!isPlainClick(e)) return;
     e.preventDefault();
-    navigateTo(view);
+    // A row opened from the keyboard (a click with no mouse press has detail
+    // 0), or on a phone where the list is then hidden, takes focus to what it
+    // opened. A mouse click leaves focus in the list, for browsing down it.
+    navigateTo(view, { focus: e.detail === 0 || isMobile() });
   });
 }
 
@@ -82,6 +91,7 @@ function applyStack(entries) {
   routeMissing = !navStack.length && !/^#?\/?$/.test(location.hash);
   const view = currentView();
   if (view) {
+    foldedYears.delete(String(view.meetingDate).slice(0, 4));
     _paint(view);
   } else {
     detailBody.innerHTML = '';
@@ -93,6 +103,7 @@ function applyStack(entries) {
   }
   renderList();
   syncPanels();
+  showActiveRow();
 }
 
 window.addEventListener('popstate', (e) => {
@@ -114,8 +125,21 @@ function updateBackBtn() {
 }
 
 // ── Panel visibility ──────────────────────────────────────────────────────────
+const SITE_TITLE = document.title;
+
+// Each motion and meeting gets its own title, for tabs, bookmarks, history
+// and screen readers.
+function updateTitle() {
+  const view = currentView();
+  const name = view && (meetingMeta[view.meetingDate]?.name || view.meetingDate);
+  document.title = !view ? SITE_TITLE
+    : view.type === 'meeting' ? `${name} – ${SITE_TITLE}`
+    : `${view.decision.id} ${view.decision.title} – ${name} – ${SITE_TITLE}`;
+}
+
 function syncPanels() {
   updateBackBtn();
+  updateTitle();
   const hasView = navStack.length > 0;
   if (isMobile()) {
     listPanel.classList.toggle('mobile-hidden', hasView);
@@ -145,20 +169,30 @@ backBtn.addEventListener('click', () => {
 });
 
 // ── Navigation ────────────────────────────────────────────────────────────────
-function navigateTo(view) {
+function navigateTo(view, { focus = false } = {}) {
   navStack.push(view);
+  // Opening something in a folded year unfolds it, so its row can be seen.
+  foldedYears.delete(String(view.meetingDate).slice(0, 4));
   history.pushState(
     { stack: serializeStack(), depth: (history.state?.depth ?? 0) + 1 },
     '',
     hashFor(view),
   );
-  _paint(view);
+  _paint(view, focus);
   renderList();
   syncPanels();
+  showActiveRow();
   if (isMobile()) window.scrollTo(0, 0);
 }
 
-function _paint(view) {
+// On a wide screen, a link straight to a motion (or to a bloc sibling) can
+// leave its row far down the list. Bring it into view.
+function showActiveRow() {
+  if (isMobile()) return;
+  listPanel.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
+}
+
+function _paint(view, focus = false) {
   let node;
   if (view.type === 'meeting') {
     const groups = allGroups();
@@ -183,20 +217,40 @@ function _paint(view) {
   const hadFocus = detailBody.contains(document.activeElement);
   detailBody.innerHTML = '';
   detailBody.appendChild(node);
-  if (hadFocus) node.querySelector('.detail-title')?.focus({ preventScroll: true });
+  // Each view starts at its top, not where the last one was scrolled to.
+  detailPanel.scrollTop = 0;
+  if (hadFocus || focus) node.querySelector('.detail-title')?.focus({ preventScroll: true });
 }
 
+// For keyboard users: one step back from an opened motion to its row.
+skipBack?.addEventListener('click', (e) => {
+  e.preventDefault();
+  (listPanel.querySelector('[aria-current]') || listPanel.querySelector('a, button'))?.focus();
+});
+
 // ── List rendering ────────────────────────────────────────────────────────────
+// Search ignores case, accents ("facade" finds "façade"), punctuation and the
+// comma in a number ("2500" finds "$2,500").
+const normalise = (text) => text.toLowerCase()
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/(\d),(?=\d{3}(?!\d))/g, '$1')
+  .replace(/[-\W]+/g, ' ');
+
 function getSearchTokens() {
-  const raw = searchInput.value.trim().toLowerCase();
-  return raw.replace(/[-\W]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+  return normalise(searchInput.value).trim().split(/\s+/).filter(Boolean);
 }
 
 // The meeting's name is part of what each motion can be found by, so a search
 // for "2027" or "SRC 1 2027" finds that meeting's motions.
+const hayCache = new WeakMap();
 function hayFor(d, meeting) {
-  return ' ' + [meetingMeta[meeting]?.name, d.id, d.title, d.mover, d.seconder, d.fullText, d.preamble]
-    .filter(Boolean).join(' ').toLowerCase().replace(/[-\W]+/g, ' ') + ' ';
+  let hay = hayCache.get(d);
+  if (!hay) {
+    hay = ' ' + normalise([meetingMeta[meeting]?.name, d.id, d.title, d.contentWarning, d.mover, d.seconder,
+      d.fullText, d.preamble, d.bloc ? 'en bloc' : ''].filter(Boolean).join(' ')) + ' ';
+    hayCache.set(d, hay);
+  }
+  return hay;
 }
 
 function filterDecisions(decisions, meeting, tokens, phraseMode) {
@@ -237,10 +291,41 @@ function renderList() {
     groups.some(g => g.decisions.some(d => hayFor(d, g.meeting).includes(' ' + tokens.join(' '))));
   let anyResults = false;
 
-  for (const { meeting, decisions } of groups) {
-    const filtered = filterDecisions(decisions, meeting, tokens, phraseMode);
-    if (!filtered.length) continue;
+  // Once the register spans more than one year, each year gets a heading that
+  // folds its meetings away. A search shows every year.
+  const yearOf = (meeting) => String(meeting).slice(0, 4);
+  const years = new Map(); // year -> { meetings, motions } that match
+  const shown = groups.map(g => ({ ...g, filtered: filterDecisions(g.decisions, g.meeting, tokens, phraseMode) }))
+    .filter(g => g.filtered.length);
+  for (const g of shown) {
+    const y = years.get(yearOf(g.meeting)) || { meetings: 0, motions: 0 };
+    y.meetings++; y.motions += g.filtered.length;
+    years.set(yearOf(g.meeting), y);
+  }
+  const multiYear = new Set(groups.map(g => yearOf(g.meeting))).size > 1;
+  let lastYear = null;
+
+  for (const { meeting, filtered } of shown) {
     anyResults = true;
+    const year = yearOf(meeting);
+    const folded = multiYear && foldedYears.has(year) && !tokens.length;
+    if (multiYear && year !== lastYear) {
+      lastYear = year;
+      const { meetings, motions } = years.get(year);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'year-heading';
+      btn.dataset.year = year;
+      btn.setAttribute('aria-expanded', String(!folded));
+      btn.innerHTML = `<span class="year-heading-name">${esc(year)}</span> <span class="year-heading-count">${meetings} meeting${meetings === 1 ? '' : 's'}, ${motions} motion${motions === 1 ? '' : 's'}</span><span class="year-heading-arrow" aria-hidden="true">›</span>`;
+      btn.addEventListener('click', () => {
+        if (foldedYears.has(year)) foldedYears.delete(year); else foldedYears.add(year);
+        renderList();
+        listPanel.querySelector(`.year-heading[data-year="${year}"]`)?.focus({ preventScroll: true });
+      });
+      listPanel.appendChild(btn);
+    }
+    if (folded) continue;
 
     const meta       = meetingMeta[meeting];
     const meetingKey = 'm/' + meeting;
@@ -303,9 +388,13 @@ searchClear.addEventListener('click', () => {
 });
 
 // ── Init ──────────────────────────────────────────────────────────────────────
-window.addEventListener('load', () => {
+// The page is parsed by the time a module script runs, so there's no need to
+// wait for fonts and images to finish loading before showing the list.
+function init() {
   const entries = stackFromHash(location.hash);
   // Anchor this entry so back/forward always have a base to return to.
   history.replaceState({ stack: entries, depth: 0 }, '', entries.length ? location.hash : '#/');
   applyStack(entries);
-});
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+else init();

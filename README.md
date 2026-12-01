@@ -47,6 +47,11 @@ src/views/meeting.js           meeting summary
 data/decisions/<year>/<date>/  one file per motion, plus _meeting.js
 tools/minutes-converter.html   minutes -> data files (standalone page, published as it is)
 tools/check-data.mjs           `npm run check`
+tools/test-converter.mjs       `npm run test:converter` (needs the minutes PDFs)
+tools/CONVERTER-NOTES.md       how the converter parses, and its known gaps
+guide/                         the General Secretary's guide and its pictures (published as it is)
+editor/                        Constitution and Regulations editor (built elsewhere; see below)
+404.html                       shown by Pages for an address that doesn't exist
 assets/anusa-logo.png          ANUSA wordmark, inlined at build time
 ```
 
@@ -83,10 +88,11 @@ export default {
 };
 ```
 
-`motions` is optional and written by the converter: the ids it exported. When
-it's there, `npm run check` fails if the folder's motion files don't match it,
-which catches files left out of an upload or left over from an earlier one.
-The site ignores it.
+`motions` lists the ids in the folder, on one line. The converter writes it.
+`npm run check` fails if the folder's motion files don't match it, which
+catches files left out of an upload or left over from an earlier one. So
+removing a motion by hand means deleting its file and taking its id out of
+this list. The site ignores the field, and a meeting without one still loads.
 
 Nothing needs registering — `src/data.js` globs the directory, and meetings sort
 newest-first by folder date.
@@ -146,8 +152,8 @@ diverge from the minutes it links to.
    motion passed when no outcome is recorded, who a first-name-only mover is
    (type the name in the question), whether a note should move out of a content
    warning, where stray lines belong, and which link is the published minutes
-   (looked up on anusa.com.au; if they aren't published yet, export and add the
-   link later). Each question quotes the minutes it is about and links to the
+   (looked up on anusa.com.au; if they aren't published yet, wait until they
+   are, because CI won't deploy a meeting with an empty `minutesUrl`). Each question quotes the minutes it is about and links to the
    page. Export stays blocked until every question has an answer, and any
    answer can be changed later, which undoes its edit. If the heading's year
    and the meeting's date disagree, it asks which is right: minutes typed over
@@ -238,11 +244,24 @@ repo's Pages settings, Source must be set to **GitHub Actions**, not a branch.
 The build inlines everything into a single `dist/index.html`, including the
 logo, so the page has no external dependencies beyond Google Fonts.
 
-The build also copies the converter, unchanged, to
-`dist/tools/minutes-converter.html` (`vite.config.js`). The register does not
-link to it and it carries a `noindex` tag, but anyone with the address can open
-it. CI does not run the converter test (it needs the minutes PDFs), so run
+The build also copies the converter, the guide, the editor and `404.html` into
+`dist/`, unchanged (`STATIC` in `vite.config.js`). The register does not link
+to the converter or the guide and both carry a `noindex` tag, but anyone with
+the address can open them. CI does not run the converter test (it needs the minutes PDFs), so run
 `npm run test:converter` before pushing a converter change.
+
+### Once a year
+
+Nobody technical looks after this day to day, so check it at each handover:
+
+- Open the latest run on the Actions page. If it shows a deprecation warning,
+  raise the `@v` numbers in `.github/workflows/deploy.yml` to the versions the
+  warning names. Node 24 is supported until April 2028; raise `node-version`
+  before then.
+- `npm audit` should report 0 vulnerabilities. The lockfile pins everything, so
+  nothing changes until someone runs `npm update`.
+- A re-run of an old Actions run redeploys that old commit. To publish the
+  current files again, use **Run workflow** on the Build & Deploy page.
 
 ## Routing
 
@@ -258,7 +277,8 @@ https://anusadecisions.github.io/#/d/2026-02-25/7.5
 
 - `.gitignore` carries a blanket `*.png` with a `!assets/*.png` exception. A new
   image outside `assets/` will be silently skipped — local builds inline it from
-  disk and look correct while CI ships a broken reference.
+  disk and look correct while CI ships a broken reference. The guide's pictures
+  are `.jpg` for this reason.
 - Two motions can share a title across meetings ("Dysfunction on Campus",
   "Clubs Affiliation"), so match on id, not title.
 - Motion numbers follow the agenda item Motions on Notice sat under, which

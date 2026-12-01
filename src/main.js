@@ -317,6 +317,8 @@ function renderList() {
       btn.className = 'year-heading';
       btn.dataset.year = year;
       btn.setAttribute('aria-expanded', String(!folded));
+      // A search shows every year, so there's nothing to fold or unfold.
+      btn.disabled = tokens.length > 0;
       btn.innerHTML = `<span class="year-heading-name">${esc(year)}</span> <span class="year-heading-count">${meetings} meeting${meetings === 1 ? '' : 's'}, ${motions} motion${motions === 1 ? '' : 's'}</span><span class="year-heading-arrow" aria-hidden="true">›</span>`;
       btn.addEventListener('click', () => {
         if (foldedYears.has(year)) foldedYears.delete(year); else foldedYears.add(year);

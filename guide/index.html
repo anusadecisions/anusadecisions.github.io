@@ -131,7 +131,7 @@
 <p>You’ll use 2 things:</p>
 <ul>
   <li><strong>The converter</strong> reads a minutes PDF and turns each passed motion into a small file. Where the minutes are unclear, it asks you.</li>
-  <li><strong>GitHub</strong> is the website that stores the register’s files. When you add files there, the register updates itself a few minutes later.</li>
+  <li><strong>GitHub</strong> is the website that stores the register’s files. When you add files there, the register updates itself about a minute later.</li>
 </ul>
 <p>In the pictures in this guide, a red box marks the thing to click or look at. Click a picture to see it full size.</p>
 
@@ -416,7 +416,7 @@
     <tr><td>A file is called something like <code>5.1 (1).js</code>.</td><td>It’s a second copy from downloading the zip twice. Delete it.</td></tr>
     <tr><td>A file is missing, or one is left over from an earlier upload.</td><td>Upload the missing file, or delete the left-over one. The message names it. If you deleted a motion on purpose, take its number out of the <code>"motions"</code> list in <code>_meeting.js</code> too.</td></tr>
     <tr><td>You put files in the wrong folder.</td><td>Delete them and upload them through the converter’s link, which opens the right folder.</td></tr>
-    <tr><td>The meeting’s date is wrong, or the message says the date doesn’t match the folder’s name.</td><td>Don’t change the date by hand, because the folder is named with the date. Put the minutes through the converter again and correct the date in <strong>Meeting Metadata</strong>. Export, and upload through the converter’s link. Then <a href="#delete">delete</a> the folder with the wrong date.</td></tr>
+    <tr><td>The meeting’s date is wrong, or the message says the date doesn’t match the folder’s name.</td><td>Don’t change the date by hand, because the folder is named with the date. Put the minutes through the converter again and correct the date in <strong>Meeting Metadata</strong>. Export, and upload through the converter’s link. Then <a href="#delete">delete</a> the folder with the wrong date. GitHub shows a red cross until you’ve done both.</td></tr>
     <tr><td><code>minutesUrl is empty</code></td><td>The meeting has no link to its minutes. Find the minutes PDF on the ANUSA website and copy its address. In that meeting’s <code>_meeting.js</code>, paste it between the quotation marks after <code>"minutesUrl":</code>.</td></tr>
     <tr><td>The name says last year.</td><td>The minutes still had last year’s heading. In <code>_meeting.js</code>, change the year in the name.</td></tr>
     <tr><td><code>this file is broken, so it can't be read</code></td><td>An edit broke a quotation mark, comma or line. The message gives the line number and what to change.</td></tr>

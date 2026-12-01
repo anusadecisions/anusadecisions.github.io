@@ -177,6 +177,7 @@ function diagnose(src) {
       return at(i, `this line should start with a field name in quotes, like "title":. If you pressed Enter inside the text, join the line back on to the one above. To start a new paragraph or point inside the text, type \\n instead of pressing Enter.`);
     }
     const value = t.replace(/^"[A-Za-z]+":\s*/, '').replace(/,$/, '');
+    if (/^"minutesPage":/.test(t) && !/^"?\d+"?$/.test(value)) return at(i, `the page number should be digits only, with no quotes, like "minutesPage": 12,`);
     // Only the page number goes without quotes.
     if (!value.startsWith('"') && !/^-?\d+$/.test(value)) return at(i, `the text needs a straight " quote in front of it, straight after the colon and the space.`);
     if (value.startsWith('"')) {
@@ -210,7 +211,7 @@ function checkMeeting(m, date, where) {
   }
   for (const k of MEETING_REQUIRED) if (typeof m[k] !== 'string') err(where, `"${k}" is missing. Add it back, in quotes.`);
   if ('motions' in m && !(Array.isArray(m.motions) && m.motions.every(x => typeof x === 'string'))) err(where, `"motions" should be a list like ["5.1", "5.2"].`);
-  if (m.date !== date) err(where, `the date "${m.date}" doesn't match the folder's name, ${date}. They must be the same. If ${date} is right, change the date here back to "${date}". If the folder's date is wrong, put the minutes through the converter again with the right date, upload through its link, then delete this folder.`);
+  if (m.date !== date) err(where, `the date "${m.date}" doesn't match the folder's name, ${date}. They must be the same. If ${date} is right, change the date here back to "${date}". If the folder's date is wrong, put the minutes through the converter again with the right date, upload through its link, then delete this folder. The check fails until both are done.`);
   if (!m.name) err(where, 'the meeting has no name.');
   // Minutes typed over last year's keep last year's heading, and then link
   // to last year's file. Nothing else would notice.

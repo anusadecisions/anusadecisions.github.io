@@ -188,8 +188,11 @@ without a question. These rules came from it; change them with care.
   The search stops at the next "Item N:" or "Meeting closed", so a report
   attached after the last motion can't supply an outcome.
 - **A speech runs to the end of its paragraph.** "If this amendment passes we
-  save…" in the third sentence of a speech is not the amendment's outcome.
-- **"TW" and "CW" need their colon or dash.** "Two weeks ago…" is a preamble.
+  save…" in the third sentence of a speech is not the amendment's outcome. A
+  short sentence that starts with the amendment ("Amendment passes.") is the
+  verdict wherever it sits.
+- **"TW" and "CW" count only in capitals, as words of their own.** "Two weeks
+  ago…" and "CWA members…" are preamble. "Content warning" may be any case.
 - **An empty "Mover:" or "Seconder:" stays empty** and is asked about. It
   doesn't take the next line as the name.
 - **A heading is "Motion 5.1" then a colon or a dash** (hyphen, en or em).
@@ -202,12 +205,15 @@ without a question. These rules came from it; change them with care.
   left with one exported motion is dropped at export.
 - **Amendment headings** may be "Amendment to Motion 5.1 #1", "Amendment 1 to
   Motion 5.1", "Friendly amendment to Motion 5.1" or "Amendment #1", with or
-  without a colon.
+  without a colon. A bare "Amendment #1" is a heading only the first time, and
+  not when it is the tail of a wrapped sentence.
 - **"Add … between … and … in point 2"** looks in point 2 only, and a "$" in
   the new words is kept as typed.
 - **Lists nest four deep.** "v." after "iv." and "x." after "ix." are roman
   numerals; "1." under a roman point is a fourth level; a wrapped line that
-  happens to start with a number ("2027. This will…") stays in its sentence.
+  happens to start with a number ("2027. This will…") stays in its sentence,
+  but a slip in the numbering (1, 2, 4) is still a list. A subheading takes
+  the numbering back to the top level.
 - **Export checks what GitHub's check would refuse:** an empty title, text,
   mover or seconder, a missing page number, and a name whose year isn't the
   date's.

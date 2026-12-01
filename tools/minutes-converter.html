@@ -952,7 +952,7 @@ async function handleFile(file) {
     document.querySelector('#parse-loading .spinner').style.display = 'none';
     const status = document.getElementById('parse-status');
     status.innerHTML = '';
-    status.append(/withResolvers|is not a function/i.test(err.message)
+    status.append(/withResolvers/i.test(err.message)
       ? 'This browser is too old to read PDFs here. Update it, or use an up-to-date Chrome, Firefox, Edge or Safari. '
       : /password/i.test(err.message)
       ? 'This PDF is locked with a password. Ask for a copy without one. '
@@ -1295,7 +1295,10 @@ function parseMotions(pages, log) {
     else if (!match && /^Motion\s*:\s*(.+)/i.test(line.text)) {
       const obMatch = line.text.match(/^Motion\s*:\s*(.+)/i);
       const last = headings[headings.length - 1];
-      const insideMotion = last && !lineIndex.slice(last.lineIdx, i).some(l => /^Mover\s*:/i.test(l.text));
+      // The label has been and gone once the motion has a bare "Motion" marker,
+      // a mover, an outcome, or the agenda has moved to the next item.
+      const insideMotion = last && !lineIndex.slice(last.lineIdx, i).some(l =>
+        /^(?:Mover\s*:|Moved\b[^:]{0,20}:|(?:Motion|Actions?)\s*:?\s*$|Item\s+\d+\b|(?:The\s+)?Motion\s+(?:pass|carri|fail|laps|(?:is\s+)?withdrawn))/i.test(l.text.trim()));
       if (obMatch && !insideMotion) {
         otherBusinessCounter++;
         const obId = `OB.${otherBusinessCounter}`;
@@ -1454,7 +1457,9 @@ function detectBlocGroupings(pages, log) {
   for (const [at, line] of lines.entries()) {
     if (!/\bbloc\b/i.test(line)) continue;
     // A procedural to move motions en bloc that failed makes no bloc.
-    const lost = /\b(?:fails?|failed|lost|withdrawn|not\s+carried)\b/i;
+    // The verdict closes the line, or is the line after it. A motion number
+    // mentioned as withdrawn part-way through isn't the procedural's result.
+    const lost = /\b(?:fails?|failed|lost|not\s+carried)\s*\.?\s*$/i;
     const next = lines.slice(at + 1).find(l => l.trim()) || '';
     if (/\bprocedural\b/i.test(line) && (lost.test(line) || /^(?:procedural\s+(?:motion\s+)?)?(?:fails?|failed|lost)\b/i.test(next.trim()))) continue;
 
@@ -1579,11 +1584,15 @@ function parseMotionBlock(lines, fullBlockText, log) {
   // Usually the warning sits between the title and the "Preamble" marker,
   // where it would otherwise be dropped. It may wrap over several lines.
   const headEnd = preambleStart !== -1 ? preambleStart : (motionMarker !== -1 ? motionMarker : 0);
-  // "TW" and "CW" need their colon, or "Two weeks ago…" reads as a warning.
-  const CW_LABEL = String.raw`(?:(?:Content|Trigger)\s+Warning\s*[:–—-]?|(?:TW|CW)\s*[:–—-])`;
-  const headCw = text.substring(0, headEnd).match(new RegExp(String.raw`^\s*${CW_LABEL}\s*([\s\S]*)$`, 'im'));
+  // "TW" and "CW" count only in capitals and as words of their own, or "Two
+  // weeks ago…" reads as a warning.
+  const CW_LONG = String.raw`(?:Content|Trigger)\s+Warning\s*[:–—-]?`;
+  const CW_SHORT = String.raw`(?:TW|CW)(?:\s*\/\s*(?:TW|CW))?(?![A-Za-z])\s*[:;–—-]?`;
+  const cwAt = (str, tail, flags) => str.match(new RegExp(String.raw`^\s*${CW_LONG}\s*${tail}`, flags + 'i'))
+    || str.match(new RegExp(String.raw`^\s*${CW_SHORT}\s*${tail}`, flags));
+  const headCw = cwAt(text.substring(0, headEnd), String.raw`([\s\S]*)$`, 'm');
   if (headCw) contentWarning = headCw[1].replace(/\s+/g, ' ').trim();
-  const cwMatch = contentWarning ? null : preamble.match(new RegExp(String.raw`^\s*${CW_LABEL}\s*([^\n]*)`, 'i'));
+  const cwMatch = contentWarning ? null : cwAt(preamble, String.raw`([^\n]*)`, '');
   if (cwMatch) {
     contentWarning = cwMatch[1].trim();
     preamble = preamble.slice(cwMatch[0].length).trim();
@@ -1682,6 +1691,8 @@ function extractNumberedItems(text) {
 
     if (isSubheading && collecting) {
       result.push('', trimmed, '');
+      // The numbers after a subheading are main items again.
+      currentLevel = 0; letterRun = 0; romanRun = 0; fourthRun = 0;
       continue;
     }
     if (!collecting && !/^(?:\d+\.\s|[●•]|[-–]\s)/.test(trimmed)) {
@@ -1700,7 +1711,8 @@ function extractNumberedItems(text) {
       if (fourth) {
         result.push('            1. ' + trimmed.replace(/^\d+\.\s*/, ''));
         currentLevel = 3; fourthRun = n;
-      } else if (nextMain || n === 1 || prevEnded) {
+      } else if (nextMain || n === 1 || prevEnded || n <= topNum + 3) {
+        // A slip in the numbering (1, 2, 4 or 1, 2, 2) is still a list.
         result.push(trimmed);
         collecting = true;
         currentLevel = 0; letterRun = 0; romanRun = 0; fourthRun = 0; topNum = n;
@@ -1988,11 +2000,12 @@ function normaliseContentWarning(m) {
 
 // ── Outcome ──
 const OUTCOME = [
-  [/^(?:the\s+)?(?:substantive\s+)?(?:blocc?ed\s+)?motions?\b(?!\s+\d+\.\d+\s*:)[^.]*?\b(?:pass(?:es|ed)?|carri(?:es|ed))\b/i, 'Passed'],
+  // "Motion 5.1 passes." has the motion's number; "Motion 5.1: Title" is a heading.
+  [/^(?:the\s+)?(?:substantive\s+)?(?:blocc?ed\s+)?motions?\b(?!\s+\d+\.\d+\s*[:–—-])(?:\s+\d+\.\d+)?[^.]*?\b(?:pass(?:es|ed)?|carri(?:es|ed))\b/i, 'Passed'],
   [/^blocc?ed\s+motions?\b.*\bpass/i, 'Passed'],
-  [/^(?:the\s+)?(?:substantive\s+)?motions?\b(?!\s+\d+\.\d+\s*:)[^.]*?\bfail(?:s|ed)?\b/i, 'Failed'],
-  [/^(?:the\s+)?motions?\b[^.]*?\blapse[sd]?\b/i, 'Lapsed'],
-  [/^(?:the\s+)?motions?\b[^.]*?\bwithdrawn\b/i, 'Withdrawn'],
+  [/^(?:the\s+)?(?:substantive\s+)?motions?\b(?!\s+\d+\.\d+\s*[:–—-])(?:\s+\d+\.\d+)?[^.]*?\bfail(?:s|ed)?\b/i, 'Failed'],
+  [/^(?:the\s+)?motions?\b(?!\s+\d+\.\d+\s*[:–—-])(?:\s+\d+\.\d+)?[^.]*?\blapse[sd]?\b/i, 'Lapsed'],
+  [/^(?:the\s+)?motions?\b(?!\s+\d+\.\d+\s*[:–—-])(?:\s+\d+\.\d+)?[^.]*?\bwithdrawn\b/i, 'Withdrawn'],
 ];
 const WEAK_OUTCOME = [[/^(?:pass(?:es|ed)|carried)\s*\.?$/i, 'Passed'], [/^fail(?:s|ed)\s*\.?$/i, 'Failed']];
 
@@ -2294,7 +2307,20 @@ const amendHeading = (t) => { const h = t.match(AMEND_HEADING); return h && (h[1
 
 function findAmendments(m, src) {
   const heads = [];
-  src.forEach((l, i) => { const h = amendHeading(l.text); if (h) heads.push({ i, target: h[2] || m.id, num: h[3] || h[4] || h[1] || String(heads.length + 1) }); });
+  src.forEach((l, i) => {
+    const h = amendHeading(l.text);
+    if (!h) return;
+    const num = h[3] || h[4] || h[1] || String(heads.length + 1);
+    // "Amendment #1" on a line of its own, after that amendment's heading, is
+    // the debate coming back to it and not a second amendment.
+    const bare = !/\bto\b/i.test(l.text);
+    if (bare && heads.some(x => x.num === num)) return;
+    // Nor is it a heading when it's the tail of a sentence that wrapped:
+    // "…what is listed on the paper as / Amendment 3".
+    const prev = src[i - 1];
+    if (bare && prev && !prev.short && prev.text.length >= 60 && !/[.!?:;]["”’)]*\s*$/.test(prev.text)) return;
+    heads.push({ i, target: h[2] || m.id, num });
+  });
   if (!heads.length) return [];
 
   const amends = heads.map((h, k) => {
@@ -2351,11 +2377,14 @@ function findAmendments(m, src) {
     // A speech runs to the end of its paragraph, however many sentences and
     // lines that is: "If this amendment passes we save…" is still the speaker.
     inSpeech = speech || (inSpeech && wrapped && !src[i - 1].short && !src[i].paragraphBreakBefore);
+    // "Amendment passes." is the chair or the minute-taker, wherever it sits:
+    // a short sentence of its own that starts with the amendment.
+    const verdict = p => p.length <= 60 && /^(?:The\s+)?Amendments?\b/i.test(p);
     const parts = t.split(/(?<=[.!?])\s+/);
     parts.forEach((p, k) => {
       if (k === 0 && !speech && wrapped && sentences.length && !/[.!?]$/.test(sentences[sentences.length - 1].text))
         sentences[sentences.length - 1].text += ' ' + p;
-      else sentences.push({ text: p, line: i, speech: inSpeech });
+      else sentences.push({ text: p, line: i, speech: inSpeech && !verdict(p) });
     });
   }
   for (const { text: t, line: i, speech } of sentences) {
@@ -2796,8 +2825,12 @@ function dropMismatchedLink() {
   try { file = decodeURIComponent(file); } catch (e) { /* compare it as it is */ }
   const num = (file.match(/SRC[-_ ]?(\d+)/i) || [])[1];
   const year = (file.match(/20\d\d/) || [])[0];
-  if (!(num && num !== named[1]) && !(year && year !== named[2])) return;
+  if (!(num && +num !== +named[1]) && !(year && year !== named[2])) return;
   const qs = state.meeting.questions || [];
+  // Only a link the converter suggested. One the person pasted or typed is
+  // their decision, whatever its file is called.
+  const chosen = qs.find(q => q.id === 'minutesUrl' && q.answer != null);
+  if (!chosen || chosen.choices[chosen.answer]?.input || chosen.choices[chosen.answer]?.action?.setMeeting?.minutesUrl !== url) return;
   for (let j = qs.length - 1; j >= 0; j--) if (qs[j].id === 'minutesUrl') qs.splice(j, 1);
   state.meeting.minutesUrl = '';
 }

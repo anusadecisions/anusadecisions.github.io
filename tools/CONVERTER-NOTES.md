@@ -109,7 +109,15 @@ questions are:
   meeting and within about 11 months, so last year's SRC 7 uploaded in
   January isn't offered for this year's. If the minutes aren't up yet, it says
   so; the link can be added to `_meeting.js` later. The lookup runs again when
-  the meeting's name or date is corrected.
+  the meeting's name or date is corrected, and a link already accepted is
+  dropped if its file name gives a different SRC number or year.
+- **A gap in the numbering.** When there's a Motion 5.1 and a 5.3 but no
+  heading for 5.2, it asks whether 5.2 is in the minutes. A heading typed
+  differently ("Motion 5.2 Title", "Motion 5.2a: …") isn't recognised, and
+  this is what stops its motion being left out without a word.
+- **"Passes as amended" with no amendment found.** The amendment's heading
+  wasn't recognised, so the text may be the original wording. The question
+  holds the text boxes to correct it.
 - **A heading from another year.** When the heading's year and the meeting's
   date disagree, it asks which is right. When the heading can't be read as
   "SRC n, yyyy", it asks for the name.
@@ -162,15 +170,56 @@ These are in addition to the three already raised (SRC 1 7.3's outcome, SRC 4
 
 - **SRC 3 7.1:** the preamble's numbered list ("…the ANU: 1. During the tender
   process…") lost its numbers.
-- **SRC 4 6.9:** the em dashes in the subheadings are hyphens in the minutes.
+- **SRC 4 6.9:** the em dashes in the subheadings are hyphens in the minutes
+  (since fixed in `data/`).
 - **SRC 1 7.11:** the preamble is missing a paragraph break after
   "…cannot be overstated."
 - **SRC 1 7.2, SRC 2 7.7 and SRC 2 7.8:** stray spaces inside or next to the
   link brackets.
 
+## What the converter is strict about
+
+A second audit in December 2026 found ways unusual minutes could go wrong
+without a question. These rules came from it; change them with care.
+
+- **An outcome is a line of its own.** "Motion passes." counts only when the
+  line starts with a capital and doesn't run on from a full-width line above,
+  so a speech that wraps to "motion passes, ANUSA will be able to…" doesn't.
+  The search stops at the next "Item N:" or "Meeting closed", so a report
+  attached after the last motion can't supply an outcome.
+- **A speech runs to the end of its paragraph.** "If this amendment passes we
+  save…" in the third sentence of a speech is not the amendment's outcome.
+- **"TW" and "CW" need their colon or dash.** "Two weeks ago…" is a preamble.
+- **An empty "Mover:" or "Seconder:" stays empty** and is asked about. It
+  doesn't take the next line as the name.
+- **A heading is "Motion 5.1" then a colon or a dash** (hyphen, en or em).
+  Anything else is caught by the numbering-gap question. "Motion: Title" with
+  no number is an Other Business motion (`OB.1`) only after the motion before
+  it has reached its Mover line; before that it is the label of that motion's
+  text.
+- **Only a heading that says "foreshadowed procedural motion" is skipped.**
+- **A failed procedural to move motions en bloc makes no bloc,** and a bloc
+  left with one exported motion is dropped at export.
+- **Amendment headings** may be "Amendment to Motion 5.1 #1", "Amendment 1 to
+  Motion 5.1", "Friendly amendment to Motion 5.1" or "Amendment #1", with or
+  without a colon.
+- **"Add … between … and … in point 2"** looks in point 2 only, and a "$" in
+  the new words is kept as typed.
+- **Lists nest four deep.** "v." after "iv." and "x." after "ix." are roman
+  numerals; "1." under a roman point is a fourth level; a wrapped line that
+  happens to start with a number ("2027. This will…") stays in its sentence.
+- **Export checks what GitHub's check would refuse:** an empty title, text,
+  mover or seconder, a missing page number, and a name whose year isn't the
+  date's.
+
 ## Known parsing gaps
 
-Found by the independent audit in November 2026, and not yet fixed:
+Found by the independent audits in November and December 2026, and not yet
+fixed:
+
+- **SRC 4 6.9:** a line with no number of its own between two sub-points
+  ("with the purpose of") is joined to the point above it. The published text
+  has it on its own line.
 
 - **SRC 1 7.1:** item 3's quoted policy starts a new paragraph in the PDF, but
   `extractNumberedItems` joins it to the item with a space.

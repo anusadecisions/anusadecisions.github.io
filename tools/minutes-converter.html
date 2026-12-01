@@ -606,7 +606,7 @@
         <button class="btn btn-sm btn-secondary" id="draft-discard">Discard and start fresh</button>
       </div>
     </div>
-    <div class="drop-zone" id="drop-zone">
+    <div class="drop-zone" id="drop-zone" role="button" tabindex="0" aria-label="Choose an SRC minutes PDF">
       <div class="icon">&#128196;</div>
       <p>Drag and drop an SRC minutes PDF here</p>
       <p class="hint">or click to browse files</p>
@@ -641,13 +641,13 @@
     <div class="card" id="metadata-card">
       <h3>Meeting Metadata</h3>
       <div class="field-row">
-        <div class="field"><label>Name</label><input type="text" id="meta-name"></div>
-        <div class="field"><label>Date</label><input type="date" id="meta-date"></div>
+        <div class="field"><label for="meta-name">Name</label><input type="text" id="meta-name"></div>
+        <div class="field"><label for="meta-date">Date</label><input type="date" id="meta-date"></div>
       </div>
-      <div class="field"><label>Location</label><input type="text" id="meta-location"></div>
+      <div class="field"><label for="meta-location">Location</label><input type="text" id="meta-location"></div>
       <div class="field-row">
-        <div class="field"><label>Duration</label><input type="text" id="meta-duration"></div>
-        <div class="field"><label>Minutes URL</label><input type="url" id="meta-url" placeholder="https://anusa.com.au/..."></div>
+        <div class="field"><label for="meta-duration">Duration</label><input type="text" id="meta-duration"></div>
+        <div class="field"><label for="meta-url">Minutes URL</label><input type="url" id="meta-url" placeholder="https://anusa.com.au/..."></div>
       </div>
     </div>
 
@@ -671,13 +671,13 @@
         <h3>Next: upload the files to GitHub</h3>
         <p class="export-lead">Your browser saved <strong id="zip-name"></strong> to your Downloads folder.</p>
         <ol class="next-steps">
-          <li><strong>Open the zip file</strong> (double-click it). You get a folder of <span id="file-count"></span> files.</li>
+          <li><strong>Open the zip file</strong> (double-click it). You get a folder of <span id="file-count"></span>.</li>
           <li><strong><a id="upload-link" target="_blank" rel="noopener">Open the GitHub upload page for this meeting</a></strong>
             (sign in as <code>anusadecisions</code> if asked).</li>
           <li><strong>Drag every file</strong> from the folder onto that page.</li>
           <li>Under <em>Commit changes</em>, type <code id="commit-message"></code> in the first box, then click the green <strong>Commit changes</strong> button.</li>
           <li><strong><a id="actions-link" target="_blank" rel="noopener">Watch it publish</a></strong>.
-            A green tick after 2–3 minutes means it’s live. A red cross means a check found a problem: click it to read why.</li>
+            A green tick after about a minute means it’s live. A red cross means a check found a problem: click it to read why.</li>
           <li><strong><a href="https://anusadecisions.github.io/" target="_blank" rel="noopener">Open the register</a></strong> and check the new meeting is there.</li>
         </ol>
         <p class="export-help">The <a href="https://anusadecisions.github.io/guide/#add" target="_blank" rel="noopener">guide</a> has pictures of each of these steps.</p>
@@ -698,17 +698,26 @@
   </div>
 </div>
 
-<div id="source-modal" class="source-modal">
-  <div class="source-modal-content">
+<div id="source-modal" class="source-modal" role="dialog" aria-modal="true" aria-labelledby="source-modal-title">
+  <div class="source-modal-content" tabindex="-1">
     <div class="source-modal-header">
       <h3 id="source-modal-title">Source pages</h3>
-      <button class="source-modal-close" id="source-modal-close">&times;</button>
+      <button class="source-modal-close" id="source-modal-close" aria-label="Close">&times;</button>
     </div>
     <div id="source-modal-notes" class="source-modal-notes"></div>
     <div id="source-modal-pages" class="source-modal-pages"></div>
   </div>
 </div>
 
+<script>
+// If the converter's own code can't start (no internet, a blocked or very old
+// browser), say so instead of leaving a page where nothing happens.
+window.addEventListener('load', () => setTimeout(() => {
+  if (window.__converterReady) return;
+  const box = document.getElementById('upload-error');
+  if (box) box.textContent = 'The converter didn’t finish loading. Check your internet connection and reload the page. If it still doesn’t load, update your browser or try another one.';
+}, 1500));
+</script>
 <script type="module">
 import * as pdfjsLib from 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs';
 
@@ -736,7 +745,9 @@ let sourceLines = [];
 function autoSave() {
   try {
     const data = {
-      meeting: state.meeting,
+      // A "looking for the minutes…" placeholder means nothing once the page
+      // has closed. Resuming looks again.
+      meeting: { ...state.meeting, questions: (state.meeting.questions || []).filter(q => !q.waiting) },
       motions: state.motions.map(m => ({
         id: m.id, title: m.title, contentWarning: m.contentWarning,
         preamble: m.preamble, fullText: m.fullText,
@@ -762,13 +773,19 @@ function loadDraft() {
 }
 
 function clearDraft() {
-  localStorage.removeItem(SAVE_KEY);
+  try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* storage unavailable */ }
 }
 
 // ── Step navigation ──
 let currentStep = 1;
 
+// 'none' until a PDF is read in this visit. A resumed draft has no parse log
+// to go back to.
+let parsePhase = 'none';
+
 window.goToStep = function(n) {
+  if (n === 2 && parsePhase === 'none') n = 1;
+  if (n === 1) showDraftBanner();
   currentStep = n;
   for (let i = 1; i <= 4; i++) {
     document.getElementById(`panel-${i}`).classList.toggle('visible', i === n);
@@ -801,6 +818,12 @@ function showDraftBanner() {
   banner.style.display = '';
 }
 document.getElementById('draft-resume').addEventListener('click', () => {
+  // Back from the PDF just read: it's all still here, PDF included.
+  if (parsePhase === 'done' && state.motions.length) {
+    document.getElementById('draft-banner').style.display = 'none';
+    goToStep(3);
+    return;
+  }
   const draft = loadDraft();
   if (!draft) return;
   state.meeting = draft.meeting;
@@ -809,6 +832,7 @@ document.getElementById('draft-resume').addEventListener('click', () => {
   // The PDF isn't saved with the draft. It can be chosen again to view it.
   state.pdfDoc = null;
   sourceLines = [];
+  parsePhase = 'none';
   for (const m of state.motions) {
     const n = +String(m._key || '').slice(1);
     if (n > motionKeySeq) motionKeySeq = n;
@@ -816,6 +840,8 @@ document.getElementById('draft-resume').addEventListener('click', () => {
   state.motions.forEach(keyOf);
   document.getElementById('draft-banner').style.display = 'none';
   goToStep(3);
+  // A lookup that was cut short by closing the page starts again.
+  if (!state.meeting.minutesUrl && !(state.meeting.questions || []).some(q => q.id === 'minutesUrl')) relookupMinutes();
 });
 document.getElementById('draft-discard').addEventListener('click', () => {
   clearDraft();
@@ -824,6 +850,9 @@ document.getElementById('draft-discard').addEventListener('click', () => {
 showDraftBanner();
 
 dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('keydown', e => {
+  if (e.target === dropZone && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); fileInput.click(); }
+});
 dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
 dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
 dropZone.addEventListener('drop', e => {
@@ -833,7 +862,10 @@ dropZone.addEventListener('drop', e => {
   if (file) handleFile(file);
 });
 fileInput.addEventListener('change', () => {
-  if (fileInput.files[0]) handleFile(fileInput.files[0]);
+  const file = fileInput.files[0];
+  // Cleared so choosing the same file again still counts as a change.
+  fileInput.value = '';
+  if (file) handleFile(file);
 });
 
 async function handleFile(file) {
@@ -860,6 +892,7 @@ async function handleFile(file) {
   state.pageTexts = [];
   state.generatedFiles = {};
   state.pdfDoc = null;
+  parsePhase = 'running';
   goToStep(2);
   document.getElementById('parse-loading').style.display = '';
   document.getElementById('parse-done').style.display = 'none';
@@ -906,6 +939,7 @@ async function handleFile(file) {
     }
 
     log.push({ cls: 'ok', msg: `Done. ${state.motions.length} motions extracted.` });
+    parsePhase = 'done';
     autoSave();
 
     document.getElementById('parse-loading').style.display = 'none';
@@ -918,7 +952,11 @@ async function handleFile(file) {
     document.querySelector('#parse-loading .spinner').style.display = 'none';
     const status = document.getElementById('parse-status');
     status.innerHTML = '';
-    status.append(/pdf/i.test(err.message)
+    status.append(/withResolvers|is not a function/i.test(err.message)
+      ? 'This browser is too old to read PDFs here. Update it, or use an up-to-date Chrome, Firefox, Edge or Safari. '
+      : /password/i.test(err.message)
+      ? 'This PDF is locked with a password. Ask for a copy without one. '
+      : /pdf/i.test(err.message)
       ? 'This file couldn’t be read as a PDF. Check it’s the minutes PDF, then choose it again. '
       : `Something went wrong while reading the minutes (${err.message}). `);
     const back = document.createElement('button');
@@ -1220,7 +1258,7 @@ function parseMotions(pages, log) {
   for (let i = 0; i < lineIndex.length; i++) {
     const line = lineIndex[i];
     // Check for numbered motion heading: "Motion X.Y: Title"
-    const match = line.text.match(/^Motion\s+(\d+\.\d+)\s*[:–\-–]\s*(.+)/i);
+    const match = line.text.match(/^Motion\s+(\d+\.\d+)\s*[:–—-]\s*(.+)/i);
     if (match && (line.isBold || isLikelyHeading(line.text, lineIndex, i))) {
       // Merge continuation lines: the heading may wrap across multiple lines.
       // Continue merging if next line is bold OR is a short non-section line
@@ -1252,9 +1290,13 @@ function parseMotions(pages, log) {
       headings.push({ lineIdx: i, endLineIdx: j, pageNum: line.pageNum, text: headingText.trim(), headingY: line.y || 0 });
     }
     // Check for unnumbered motion heading: "Motion: Title" (e.g. Other Business)
-    else if (!match && /^Motion\s*:\s*(.+)/i.test(line.text) && (line.isBold || true)) {
+    // Inside a motion, before its Mover line, "Motion: The SRC will…" is the
+    // label of the motion's text and not a new heading.
+    else if (!match && /^Motion\s*:\s*(.+)/i.test(line.text)) {
       const obMatch = line.text.match(/^Motion\s*:\s*(.+)/i);
-      if (obMatch) {
+      const last = headings[headings.length - 1];
+      const insideMotion = last && !lineIndex.slice(last.lineIdx, i).some(l => /^Mover\s*:/i.test(l.text));
+      if (obMatch && !insideMotion) {
         otherBusinessCounter++;
         const obId = `OB.${otherBusinessCounter}`;
         const syntheticText = `Motion ${obId}: ${obMatch[1]}`;
@@ -1268,6 +1310,7 @@ function parseMotions(pages, log) {
     : { cls: 'err', msg: 'No motions found. The converter looks for headings like “Motion 5.1: Title”. Check this is the SRC minutes PDF; if the minutes are laid out differently this year, see “Minutes the converter can’t read” in the guide.' });
 
   // Process each heading
+  const headingIds = [];
   for (let h = 0; h < headings.length; h++) {
     const heading = headings[h];
     const startIdx = heading.endLineIdx || (heading.lineIdx + 1);
@@ -1276,7 +1319,7 @@ function parseMotions(pages, log) {
     const blockText = blockLines.map(l => l.text).join('\n');
 
     // Check for combined motions: "Motion 7.3: Title & Motion 7.4: Title"
-    const combinedPattern = /Motion\s+(\d+\.\d+)\s*[:–\-–]\s*/gi;
+    const combinedPattern = /Motion\s+(\d+\.\d+|OB\.\d+)\s*[:–—-]\s*/gi;
     const ids = [];
     let cm;
     while ((cm = combinedPattern.exec(heading.text)) !== null) {
@@ -1286,13 +1329,14 @@ function parseMotions(pages, log) {
     // Extract titles for each motion in heading
     const titleParts = heading.text.split(/\s*&\s*(?=Motion\s+\d)/i);
     const titles = titleParts.map(p => {
-      const tm = p.match(/Motion\s+\d+\.\d+\s*[:–\-–]\s*(.*)/i);
+      const tm = p.match(/Motion\s+(?:\d+\.\d+|OB\.\d+)\s*[:–—-]\s*(.*)/i);
       return tm ? tm[1].trim() : '';
     });
 
+    headingIds.push(...ids);
+
     // Skip foreshadowed procedural motions
-    if (/foreshadowed\s+procedural\s+motion/i.test(heading.text) ||
-        /foreshadowed\s+procedural\s+motion/i.test(blockText.substring(0, 200))) {
+    if (/foreshadowed\s+procedural\s+motion/i.test(heading.text)) {
       log.push({ cls: 'warn', msg: `Skipped foreshadowed procedural: ${heading.text.substring(0, 60)}...` });
       continue;
     }
@@ -1344,6 +1388,28 @@ function parseMotions(pages, log) {
       }
     }
   }
+  state.meeting._numberGaps = numberGaps(headingIds);
+  if (state.meeting._numberGaps.length) log.push({ cls: 'warn', msg: `No heading found for Motion ${state.meeting._numberGaps.join(', ')}` });
+}
+
+// Motion numbers the minutes seem to skip: 5.2 when there's a 5.1 and a 5.3.
+// A heading typed differently ("Motion 5.2 Title", "Motion 5.2a: …") isn't
+// recognised, and its motion would otherwise be left out without a word.
+function numberGaps(ids) {
+  const byItem = new Map();
+  for (const id of ids) {
+    const m = /^(\d+)\.(\d+)$/.exec(id);
+    if (m) byItem.set(m[1], [...(byItem.get(m[1]) || []), +m[2]]);
+  }
+  const gaps = [];
+  for (const [item, nums] of byItem) {
+    const max = Math.max(...nums);
+    const missing = [];
+    for (let n = 1; n < max; n++) if (!nums.includes(n)) missing.push(`${item}.${n}`);
+    // More than a few missing means the numbering isn't what this expects.
+    if (missing.length <= 4) gaps.push(...missing);
+  }
+  return gaps;
 }
 
 function fillEnBlocData(log) {
@@ -1385,8 +1451,12 @@ function detectBlocGroupings(pages, log) {
   const fullText = pages.map(p => p.lines.map(l => l.text).join('\n')).join('\n');
   const lines = fullText.split('\n');
 
-  for (const line of lines) {
+  for (const [at, line] of lines.entries()) {
     if (!/\bbloc\b/i.test(line)) continue;
+    // A procedural to move motions en bloc that failed makes no bloc.
+    const lost = /\b(?:fails?|failed|lost|withdrawn|not\s+carried)\b/i;
+    const next = lines.slice(at + 1).find(l => l.trim()) || '';
+    if (/\bprocedural\b/i.test(line) && (lost.test(line) || /^(?:procedural\s+(?:motion\s+)?)?(?:fails?|failed|lost)\b/i.test(next.trim()))) continue;
 
     // Extract all motion numbers (like 7.3, 7.4, 7.5) mentioned in this
     // line, expanding ranges: "6.14-6.16" is 6.14, 6.15 and 6.16.
@@ -1509,9 +1579,11 @@ function parseMotionBlock(lines, fullBlockText, log) {
   // Usually the warning sits between the title and the "Preamble" marker,
   // where it would otherwise be dropped. It may wrap over several lines.
   const headEnd = preambleStart !== -1 ? preambleStart : (motionMarker !== -1 ? motionMarker : 0);
-  const headCw = text.substring(0, headEnd).match(/^\s*(?:Content\s+Warning|Trigger\s+Warning|TW|CW)\s*:?\s*([\s\S]*)$/im);
+  // "TW" and "CW" need their colon, or "Two weeks ago…" reads as a warning.
+  const CW_LABEL = String.raw`(?:(?:Content|Trigger)\s+Warning\s*[:–—-]?|(?:TW|CW)\s*[:–—-])`;
+  const headCw = text.substring(0, headEnd).match(new RegExp(String.raw`^\s*${CW_LABEL}\s*([\s\S]*)$`, 'im'));
   if (headCw) contentWarning = headCw[1].replace(/\s+/g, ' ').trim();
-  const cwMatch = contentWarning ? null : preamble.match(/^\s*(?:Content\s+Warning|Content\s+warning|Trigger\s+warning|TW|CW)\s*:?\s*([^\n]*)/i);
+  const cwMatch = contentWarning ? null : preamble.match(new RegExp(String.raw`^\s*${CW_LABEL}\s*([^\n]*)`, 'i'));
   if (cwMatch) {
     contentWarning = cwMatch[1].trim();
     preamble = preamble.slice(cwMatch[0].length).trim();
@@ -1541,10 +1613,10 @@ function parseMotionBlock(lines, fullBlockText, log) {
   }
 
   // Mover and Seconder
-  const moverMatch = text.match(/^Mover\s*:\s*(.+)/im);
+  const moverMatch = text.match(/^Mover[ \t]*:[ \t]*(.*)$/im);
   if (moverMatch) mover = moverMatch[1].trim();
 
-  const seconderMatch = text.match(/^Seconder\s*:\s*(.+)/im);
+  const seconderMatch = text.match(/^Seconder[ \t]*:[ \t]*(.*)$/im);
   if (seconderMatch) seconder = seconderMatch[1].trim();
 
   // Status
@@ -1581,8 +1653,11 @@ function extractNumberedItems(text) {
   const result = [];
   const lead = [];      // lines before the first item: "The ANUSA SRC:", "**Overarching**"
   let collecting = false;
-  let currentLevel = 0; // 0 = main (1.), 1 = sub (a.), 2 = sub-sub (i.)
+  let currentLevel = 0; // 0 = main (1.), 1 = sub (a.), 2 = sub-sub (i.), 3 = below that (1.)
   let letterRun = 0;    // lettered sub-items seen under the current main item
+  let romanRun = 0;     // roman sub-sub-items seen under the current lettered item
+  let fourthRun = 0;    // numbered items seen under the current roman item
+  let topNum = 0;       // the number on the last main item
 
   for (let li = 0; li < lines.length; li++) {
     const line = lines[li];
@@ -1593,8 +1668,12 @@ function extractNumberedItems(text) {
     // end punctuation, after a finished item (or at the start) and before "1.".
     const nextLine = lines.slice(li + 1).find(l => l.trim())?.trim() || '';
     const prevDone = !collecting || /[.;:!?]$/.test(result[result.length - 1] || '');
+    // Part-way down a list, a subheading may end in a colon ("Action Points -
+    // Student Critical Incident Procedure:"). Before the list, a line ending in
+    // a colon is the lead-in ("The SRC resolves to:") and stays plain.
     if (!/^\*\*/.test(trimmed) && !/^(?:\d+|[a-z]|[ivx]+)\.\s/i.test(trimmed) && trimmed.length < 90
-        && !/[.;:,!?]$/.test(trimmed) && /^[A-Z]/.test(trimmed) && /^\d+\.\s/.test(nextLine) && prevDone) {
+        && !/[.;,!?]$/.test(trimmed) && (collecting || !/:$/.test(trimmed))
+        && /^[A-Z]/.test(trimmed) && /^\d+\.\s/.test(nextLine) && prevDone) {
       trimmed = `**${trimmed}**`;
     }
     if (/^(?:Bloc(?:ced)?\b|Blocc?ed\b|Foreshadowed|Procedural|Mover\s*:|Seconder\s*:)/i.test(trimmed)) break;
@@ -1610,11 +1689,24 @@ function extractNumberedItems(text) {
       continue;
     }
 
-    // Main numbered item: 1. 2. 3. etc.
+    // A numbered line: a main item (1. 2. 3.), an item under a roman point,
+    // or a sentence that wrapped so its line starts with a number ("…by the
+    // end of / 2027. This will be reviewed.").
     if (/^\d+\.\s/.test(trimmed)) {
-      result.push(trimmed);
-      collecting = true;
-      currentLevel = 0; letterRun = 0;
+      const n = +trimmed.match(/^\d+/)[0];
+      const prevEnded = /[.;:!?]["”’)*]*$/.test(result[result.length - 1] || '');
+      const nextMain = !collecting || n === topNum + 1;
+      const fourth = collecting && (currentLevel === 3 ? n === fourthRun + 1 : currentLevel === 2 && n === 1 && !nextMain);
+      if (fourth) {
+        result.push('            1. ' + trimmed.replace(/^\d+\.\s*/, ''));
+        currentLevel = 3; fourthRun = n;
+      } else if (nextMain || n === 1 || prevEnded) {
+        result.push(trimmed);
+        collecting = true;
+        currentLevel = 0; letterRun = 0; romanRun = 0; fourthRun = 0; topNum = n;
+      } else {
+        result[result.length - 1] += ' ' + trimmed;
+      }
     }
     // Main bullet item: ●, • or -
     else if (/^(?:[●•]\s*|[-–]\s+)/.test(trimmed)) {
@@ -1633,15 +1725,18 @@ function extractNumberedItems(text) {
     // Sub-item: a. b. c. etc. "i." is ambiguous — it is the ninth letter but
     // also the first roman numeral. Treat it as a letter only once eight
     // lettered siblings have actually been seen.
+    // "v." and "x." are letters too, but straight after "iv." or "ix." they
+    // are the next roman numeral.
     else if (/^[a-z]\.\s/i.test(trimmed) && collecting
-             && !(/^i\.\s/i.test(trimmed) && letterRun < 8)) {
+             && !(/^i\.\s/i.test(trimmed) && letterRun < 8)
+             && !(currentLevel >= 2 && ((/^v\.\s/i.test(trimmed) && romanRun === 4) || (/^x\.\s/i.test(trimmed) && romanRun === 9)))) {
       result.push('    1. ' + trimmed.replace(/^[a-z]\.\s*/i, ''));
-      currentLevel = 1; letterRun++;
+      currentLevel = 1; letterRun++; romanRun = 0; fourthRun = 0;
     }
     // Sub-sub-item: i. ii. iii. iv. etc. (roman numerals)
     else if (/^(?:i{1,3}|iv|vi{0,3}|ix|x)\.\s/i.test(trimmed) && collecting && currentLevel >= 1) {
       result.push('        1. ' + trimmed.replace(/^(?:i{1,3}|iv|vi{0,3}|ix|x)\.\s*/i, ''));
-      currentLevel = 2;
+      currentLevel = 2; romanRun++; fourthRun = 0;
     }
     // Continuation of previous item (no number prefix, not a marker)
     else if (collecting && !/^(?:Mover|Seconder|Discussion|Motion\s+\d|Action\s*:|Foreshadowed|Amendment)/i.test(trimmed)) {
@@ -1681,10 +1776,10 @@ function parseAmendments(text) {
     };
 
     // Amendment mover/seconder
-    const amMover = block.match(/^Mover\s*:\s*(.+)/im);
+    const amMover = block.match(/^Mover[ \t]*:[ \t]*(.*)$/im);
     if (amMover) amend.mover = amMover[1].trim();
 
-    const amSeconder = block.match(/^Seconder\s*:\s*(.+)/im);
+    const amSeconder = block.match(/^Seconder[ \t]*:[ \t]*(.*)$/im);
     if (amSeconder) amend.seconder = amSeconder[1].trim();
 
     // Amendment text (numbered items or descriptive text)
@@ -1807,6 +1902,9 @@ function analyseMotions(pages, log) {
       m.questions.push(outcomeQuestion(m, src));
     }
     for (const field of ['mover', 'seconder']) {
+      // A motion that failed, lapsed or was withdrawn isn't exported, so who
+      // moved it doesn't need settling.
+      if (m.status && m.status !== 'Passed') continue;
       if (asked.has(blocKey + ':' + field)) continue;
       const q = nameQuestion(m, field, roster);
       if (q) { asked.add(blocKey + ':' + field); m.questions.push(q); }
@@ -1820,6 +1918,17 @@ function analyseMotions(pages, log) {
       refreshAmendmentQuestion(m, q);
       autoApplyAmendment(m, motionIdx, q);
       if (q.auto) applied++;
+    }
+    // "Motion passes as amended", but no amendment was found to apply.
+    if (m.status === 'Passed' && /\bas\s+amended\b/i.test(m.outcomeLine || '') && !m.amendments.some(a => a.outcome !== 'Failed')) {
+      m.questions.push({
+        id: 'amended', kind: 'amended',
+        text: 'The minutes say this motion passed as amended. Does the text below read as amended?',
+        help: 'The converter couldn’t find the amendment, so the text may still be the original wording. Check it against the minutes and edit it here so it reads as passed.',
+        detail: [m.outcomeLine], edit: ['preamble', 'fullText'],
+        choices: [{ label: 'Yes: the text now reads as passed', action: {} }],
+        answer: null,
+      });
     }
     const cwq = contentWarningQuestion(m);
     if (cwq) m.questions.push(cwq);
@@ -1891,11 +2000,24 @@ function detectOutcome(m, src) {
   m.outcomeLine = '';
   const moverAt = src.findIndex(l => /^Mover\s*:/i.test(l.text));
   if (moverAt === -1) return;
-  const region = src.slice(moverAt);
-  for (const l of region) {
+  let region = src.slice(moverAt);
+  // The last motion's lines run on to the end of the PDF. Its outcome isn't in
+  // the next agenda item or in a report attached after the meeting closed.
+  const stop = region.findIndex((l, i) => i > 0 && /^(?:Item\s+\d+\s*[:.–—-]|Meeting\s+clos(?:e[sd]?|ure)\b)/i.test(l.text));
+  if (stop !== -1) region = region.slice(0, stop);
+  // An outcome is a statement of its own. A speech that wraps so a line starts
+  // "motion passes, ANUSA will be able to…" isn't one.
+  const standsAlone = (i) => {
+    const prev = region[i - 1];
+    if (!/^[A-Z]/.test(region[i].text)) return false;
+    const runsOn = prev && !prev.short && prev.text.length >= 60 && !/[.!?:;]["”’)]*\s*$/.test(prev.text) && !region[i].paragraphBreakBefore;
+    return !runsOn;
+  };
+  for (let i = 0; i < region.length; i++) {
+    const l = region[i];
     if (/^(?:amendment|procedural|foreshadowed)/i.test(l.text)) continue;
     const hit = OUTCOME.find(([re]) => re.test(l.text));
-    if (hit) { m.status = hit[1]; m.outcomeLine = l.text; return; }
+    if (hit && standsAlone(i)) { m.status = hit[1]; m.outcomeLine = l.text; return; }
   }
   // A bare "Passes." counts only when it doesn't close a procedural motion.
   for (let i = 0; i < region.length; i++) {
@@ -2123,6 +2245,20 @@ function meetingQuestions() {
       ],
       answer: null });
   }
+  const gaps = state.meeting._numberGaps || [];
+  if (gaps.length) {
+    const list = gaps.length === 1 ? gaps[0] : `${gaps.slice(0, -1).join(', ')} and ${gaps[gaps.length - 1]}`;
+    qs.push({
+      id: 'gaps', kind: 'meeting',
+      text: gaps.length === 1 ? `Is there a Motion ${list} in the minutes?` : `Are Motions ${list} in the minutes?`,
+      help: `The converter found the motions numbered either side, but no heading for ${list}. A heading typed differently from “Motion 5.1: Title” is the usual cause. Check the minutes. If ${gaps.length === 1 ? 'the motion is there and it' : 'a motion is there and'} passed, add it with “+ Add Motion” at the bottom of the list of motions.`,
+      detail: [],
+      choices: [
+        { label: gaps.length === 1 ? 'No: the minutes skip that number' : 'No: the minutes skip those numbers', action: {} },
+        { label: 'Yes: I’ve added it by hand', action: {} },
+      ],
+      answer: null });
+  }
   if (/\?$/.test(state.meeting.duration || '')) qs.push({
     id: 'duration', kind: 'meeting',
     text: 'When did the meeting close?',
@@ -2150,11 +2286,15 @@ function refreshMeetingQuestions() {
 // ── Amendments ──
 // Headings: "Foreshadowed amendment to Motion 5.3 #1",
 // "Amendment to Motion 7.4 - #2", "Proposed amendment to Motion 5.7 #1".
-const AMEND_HEADING = /^(?:(?:Foreshadowed|Proposed)\s+)?amendments?\s+(?:from\s+(?:the\s+)?floor\s+)?to\s+(?:the\s+)?motion\s*(\d+\.\d+)?\s*(?:[-–]\s*)?(?:#\s*(\d+)|(\d+))?\s*$/i;
+// Also "Amendment 1 to Motion 5.1", "Friendly amendment to Motion 5.1",
+// "Amendment #1", and any of them with a colon after.
+const AMEND_HEADING = /^(?:(?:Foreshadowed|Proposed|Friendly)\s+)?amendments?\s*(?:#?\s*(\d+)\s*)?(?:(?:from\s+(?:the\s+)?floor\s+)?to\s+(?:the\s+)?motion\s*(\d+\.\d+)?\s*(?:[-–—]\s*)?(?:#\s*(\d+)|(\d+))?)?\s*:?\s*$/i;
+// "Amendment" alone is a label inside an amendment, not the start of one.
+const amendHeading = (t) => { const h = t.match(AMEND_HEADING); return h && (h[1] || /\bto\b/i.test(t)) ? h : null; };
 
 function findAmendments(m, src) {
   const heads = [];
-  src.forEach((l, i) => { const h = l.text.match(AMEND_HEADING); if (h) heads.push({ i, target: h[1] || m.id, num: h[2] || h[3] || String(heads.length + 1) }); });
+  src.forEach((l, i) => { const h = amendHeading(l.text); if (h) heads.push({ i, target: h[2] || m.id, num: h[3] || h[4] || h[1] || String(heads.length + 1) }); });
   if (!heads.length) return [];
 
   const amends = heads.map((h, k) => {
@@ -2201,17 +2341,21 @@ function findAmendments(m, src) {
   // The PDF wraps sentences across lines, so read outcomes sentence by
   // sentence, remembering which line each sentence starts on.
   const sentences = [];
+  let inSpeech = false;
   for (let i = heads[0].i; i < src.length; i++) {
     const t = src[i].text;
     if (/^Motion\s+\d+\.\d+\s*:/i.test(t)) break;
     // Speeches ("Amendment mover (Tyne): …", "Against (Katie): …") are debate, not outcomes.
     const speech = /^[^.:]{0,40}\([^)]*\)\s*:|^(?:For|Against|Question|Answer|Mover|Seconder|Right of reply)\b[^:]{0,30}:|^[A-Z][a-z]+(?:\s[A-Z][a-z]+)?\s*:\s/i.test(t);
     const wrapped = i > 0 && src[i - 1].text.length > 70;
+    // A speech runs to the end of its paragraph, however many sentences and
+    // lines that is: "If this amendment passes we save…" is still the speaker.
+    inSpeech = speech || (inSpeech && wrapped && !src[i - 1].short && !src[i].paragraphBreakBefore);
     const parts = t.split(/(?<=[.!?])\s+/);
     parts.forEach((p, k) => {
       if (k === 0 && !speech && wrapped && sentences.length && !/[.!?]$/.test(sentences[sentences.length - 1].text))
         sentences[sentences.length - 1].text += ' ' + p;
-      else sentences.push({ text: p, line: i, speech: speech && k === 0 });
+      else sentences.push({ text: p, line: i, speech: inSpeech });
     });
   }
   for (const { text: t, line: i, speech } of sentences) {
@@ -2393,9 +2537,20 @@ function applyOps(m, ops) {
         const ins = op.text.trim();
         const glue = /^[,;:.]/.test(ins) ? ins : ' ' + ins;
         const re = new RegExp(`${escRe(op.a)}(\\s+)${escRe(op.b)}`);
+        // A function, so a "$" in the new words ("$1,500") is kept as typed.
+        const put = text => text.replace(re, (all, space) => op.a + glue + space + op.b);
+        // "…in motion point 2": look in that point only.
+        if (op.item) {
+          const r = itemRange(op.item);
+          const part = r ? lines.slice(r[0], r[1]).join('\n') : '';
+          if (!r || !re.test(part)) { ok = false; break; }
+          lines.splice(r[0], r[1] - r[0], ...put(part).split('\n'));
+          f.fullText = lines.join('\n');
+          break;
+        }
         let target = 'fullText';
         if (!re.test(f.fullText)) { if (re.test(f.preamble)) target = 'preamble'; else { ok = false; break; } }
-        f[target] = f[target].replace(re, `${op.a}${glue}$1${op.b}`);
+        f[target] = put(f[target]);
         break;
       }
       case 'replaceAll': {
@@ -2419,7 +2574,7 @@ function applyOps(m, ops) {
         break;
       }
       case 'replaceOnce': {
-        if (f[op.field].includes(op.from)) { f[op.field] = f[op.field].replace(op.from, op.to); break; }
+        if (f[op.field].includes(op.from)) { f[op.field] = f[op.field].replace(op.from, () => op.to); break; }
         // A note printed on the content-warning line is, in the register, a
         // note at the top of the preamble: replace it and move it there.
         if (op.field === 'preamble' && f.contentWarning.includes(op.from)) {
@@ -2631,7 +2786,24 @@ async function findPublishedMinutes(log) {
 
 // The lookup depends on the meeting's name and date. When either is
 // corrected, look again, unless the reviewer has already settled the link.
+// A link accepted while the meeting was called "SRC 1" is the wrong minutes
+// once the name is corrected to "SRC 2". Drop it, so it is looked up again.
+function dropMismatchedLink() {
+  const named = /^SRC (\d+), (\d{4})$/.exec(state.meeting.name || '');
+  const url = state.meeting.minutesUrl || '';
+  if (!named || !url) return;
+  let file = url.split('/').pop();
+  try { file = decodeURIComponent(file); } catch (e) { /* compare it as it is */ }
+  const num = (file.match(/SRC[-_ ]?(\d+)/i) || [])[1];
+  const year = (file.match(/20\d\d/) || [])[0];
+  if (!(num && num !== named[1]) && !(year && year !== named[2])) return;
+  const qs = state.meeting.questions || [];
+  for (let j = qs.length - 1; j >= 0; j--) if (qs[j].id === 'minutesUrl') qs.splice(j, 1);
+  state.meeting.minutesUrl = '';
+}
+
 async function relookupMinutes() {
+  dropMismatchedLink();
   const qs = (state.meeting.questions ||= []);
   const i = qs.findIndex(q => q.id === 'minutesUrl');
   if (state.meeting.minutesUrl || (i !== -1 && qs[i].answer != null)) return;
@@ -2652,6 +2824,7 @@ async function relookupMinutes() {
   renderReview();
 }
 window.__lookup = { pickPublishedMinutes };
+window.__converterReady = true;
 
 // ── Answering questions ──
 const BLOC_SHARED = ['mover', 'seconder', 'status'];
@@ -2734,7 +2907,8 @@ function answerQuestion(owner, motionIdx, q, choiceIdx, value) {
 
   if (action.setMeeting) for (const [field, v] of Object.entries(action.setMeeting)) setMeeting(field, v);
   if (action.setMeetingInput === 'closeTime') {
-    const typed = String(q.value).trim();
+    // "8:32 p.m." is 8:32 pm.
+    const typed = String(q.value).trim().replace(/\b([ap])\.?\s*m\b\.?/i, (all, a) => a.toLowerCase() + 'm');
     let end = normalizeTime(typed) || typed;
     const dur = state.meeting.duration || '';
     // "8:32" with no am/pm after a pm start is 8:32 pm, as when reading the minutes.
@@ -2762,11 +2936,19 @@ function answerQuestion(owner, motionIdx, q, choiceIdx, value) {
     const { fields } = applyOps(m, m.amendments[action.amend].ops);
     for (const f of AMEND_FIELDS) if (fields[f] !== (m[f] || '')) set(motionIdx, f, fields[f]);
   }
-  // Take back the part of an amendment that was applied before asking.
+  // Take back the part of an amendment that was applied before asking. If
+  // the text has moved on since, say so; a "done" that changed nothing would
+  // leave the amendment's words in a motion it didn't pass on.
   if (action.revertPartial && q.partial) {
-    for (const [key, field, before, after] of q.partial) {
+    const moved = q.partial.map(([key, field, , after]) => [changeTarget(key, field), after]).find(([t, after]) => t && (t.obj[t.prop] ?? '') !== after);
+    if (moved) {
+      q.answer = null;
+      const t = moved[0];
+      return `This can’t be taken back automatically. The ${FIELD_WORDS[t.field] || t.field} of ${t.where} has been changed since, by another answer or by hand. Take the amendment’s words out of the text yourself, in the motion below, then choose “Done”.`;
+    }
+    for (const [key, field, before] of q.partial) {
       const t = changeTarget(key, field);
-      if (t && (t.obj[t.prop] ?? '') === after) record(key, field, t.obj, t.prop, before);
+      if (t) record(key, field, t.obj, t.prop, before);
     }
   }
   if (action.amendOutcome) {
@@ -2920,6 +3102,8 @@ function questionElement({ q, owner, idx }) {
     }
     const why = answerQuestion(owner, idx, q, choiceIdx, value);
     if (why) { alert(why); return; }
+    // A date just given may not agree with the year in the name.
+    if (owner === 'meeting' && q.id === 'date') refreshMeetingQuestions();
     autoSave();
     renderReview();
     // Bring the next open question into view, ready for the keyboard.
@@ -2927,7 +3111,7 @@ function questionElement({ q, owner, idx }) {
     next?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     next?.querySelector('input, [data-choice]:not([disabled])')?.focus({ preventScroll: true });
     // A corrected name or year changes which file is this meeting's minutes.
-    if (owner === 'meeting' && (q.id === 'name' || q.id === 'year')) relookupMinutes();
+    if (owner === 'meeting' && (q.id === 'name' || q.id === 'year' || q.id === 'date')) relookupMinutes();
   };
   el.querySelectorAll('[data-choice]').forEach(btn => btn.addEventListener('click', () => {
     const ci = +btn.dataset.choice;
@@ -3107,9 +3291,14 @@ function createMotionCard(motion, idx) {
   `;
   const key = `${motion.id}|${idx}`;
   const startOpen = openCards.has(key);
+  header.tabIndex = 0;
+  header.setAttribute('role', 'button');
+  header.onkeydown = (e) => { if (e.target === header && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); header.click(); } };
+  header.setAttribute('aria-expanded', String(startOpen));
   header.onclick = () => {
     const body = card.querySelector('.motion-body');
     const nowOpen = body.classList.toggle('open');
+    header.setAttribute('aria-expanded', String(nowOpen));
     header.querySelector('.toggle').classList.toggle('open', nowOpen);
     if (nowOpen) { openCards.add(key); openCards.delete('closed:' + key); }
     else { openCards.delete(key); openCards.add('closed:' + key); }
@@ -3178,6 +3367,7 @@ function createMotionCard(motion, idx) {
   });
 
   // Bind change events
+  labelFields(body);
   body.querySelectorAll('[data-field]').forEach(el => {
     el.addEventListener('input', () => {
       const field = el.dataset.field;
@@ -3213,6 +3403,16 @@ function createMotionCard(motion, idx) {
   return card;
 }
 
+// Screen readers need each box tied to its label. The boxes are built from
+// templates without ids, so name each one after the label beside it.
+function labelFields(root) {
+  root.querySelectorAll('.field').forEach(field => {
+    const label = field.querySelector(':scope > label');
+    const box = field.querySelector(':scope > input, :scope > textarea, :scope > select');
+    if (label && box && !box.id && !box.getAttribute('aria-label')) box.setAttribute('aria-label', label.textContent.replace(/\s+/g, ' ').trim());
+  });
+}
+
 function createAmendmentBlock(amend, motionIdx, amendIdx) {
   const block = document.createElement('div');
   block.className = 'amendment-block';
@@ -3227,12 +3427,14 @@ function createAmendmentBlock(amend, motionIdx, amendIdx) {
       <div class="field"><label>Mover</label><input type="text" value="${esc(amend.mover)}" data-afield="mover"></div>
       <div class="field"><label>Seconder</label><input type="text" value="${esc(amend.seconder)}" data-afield="seconder"></div>
     </div>
-    <div class="checkbox-row" style="margin-top:8px;">
-      <label><input type="checkbox" ${amend.passed ? 'checked' : ''} data-afield="passed"> Passed</label>
-      <label><input type="checkbox" ${amend.friendly ? 'checked' : ''} data-afield="friendly"> Friendly</label>
-    </div>
+    <div class="amend-outcome" style="margin-top:8px;font-size:0.85rem;color:var(--gray-600);">${esc(
+      amend.outcome === 'Passed' ? `In the minutes: ${amend.friendly ? 'accepted as friendly' : 'passed'}. Its question at the top of the page decides whether it is applied.`
+      : amend.outcome === 'Failed' ? 'In the minutes: failed. It changes nothing.'
+      : amend.outcome ? 'In the minutes: unclear. Its question at the top of the page decides whether it is applied.'
+      : 'A note for you only. It changes nothing by itself: edit the motion text so it reads as passed.')}</div>
   `;
 
+  labelFields(block);
   block.querySelectorAll('[data-afield]').forEach(el => {
     const evt = el.type === 'checkbox' ? 'change' : 'input';
     el.addEventListener(evt, () => {
@@ -3300,6 +3502,10 @@ window.deleteAmendment = function(motionIdx, amendIdx) {
   // Take back anything the amendment's question changed, then remove the
   // question, so nothing is left pointing at an amendment that's gone.
   const q = qs.find(x => x.kind === 'amendment' && x.amendIdx === amendIdx);
+  const changed = q && [...(q.undo || []), ...(q.partial || [])].some(e => !/^amend:/.test(e[1]));
+  if (!confirm(changed
+    ? 'This amendment has been applied to the motion. Removing it also takes its change back out of the motion’s text. Remove it?'
+    : 'Remove this amendment?')) return;
   if (q) {
     const why = undoChanges(q.undo || []) || undoChanges(q.partial || []);
     if (why) { alert(why); return; }
@@ -3352,7 +3558,9 @@ async function openSourceModal(motionIdx) {
 
   // Clear previous pages and show modal
   pagesContainer.innerHTML = '<div style="padding:24px;color:var(--gray-600);">Rendering pages...</div>';
+  modalOpener = document.activeElement;
   modal.classList.add('open');
+  modal.querySelector('.source-modal-content').focus({ preventScroll: true });
 
   if (!state.pdfDoc) {
     pagesContainer.innerHTML = `<div style="padding:24px;">
@@ -3424,8 +3632,13 @@ async function openSourceModal(motionIdx) {
   }
 }
 
+let modalOpener = null;
 function closeSourceModal() {
-  document.getElementById('source-modal').classList.remove('open');
+  const modal = document.getElementById('source-modal');
+  if (!modal.classList.contains('open')) return;
+  modal.classList.remove('open');
+  modalOpener?.focus?.();
+  modalOpener = null;
 }
 
 // Modal close handlers
@@ -3438,7 +3651,28 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ── Step 4: Export ──
+// What GitHub's check would refuse, said here first, where it's quick to fix.
+function exportProblems(motions) {
+  const problems = [];
+  const words = { title: 'title', fullText: 'motion text', mover: 'mover', seconder: 'seconder' };
+  for (const m of motions) {
+    const empty = Object.keys(words).filter(f => !String(m[f] ?? '').trim()).map(f => words[f]);
+    if (empty.length) problems.push(`Motion ${m.id}: the ${empty.join(', ')} ${empty.length === 1 ? 'is' : 'are'} empty.`);
+    if (!(Number.isInteger(m.minutesPage) && m.minutesPage >= 1)) problems.push(`Motion ${m.id}: the page number is missing.`);
+  }
+  const name = (state.meeting.name || '').trim();
+  const named = /^SRC \w+, (\d{4})$/.exec(name);
+  const year = (state.meeting.date || '').slice(0, 4);
+  if (!name) problems.push('The meeting has no name. Type it in Meeting Metadata, like “SRC 3, ' + year + '”.');
+  else if (named && named[1] !== year) problems.push(`The meeting’s name says ${named[1]}, but its date is in ${year}. Correct whichever is wrong in Meeting Metadata.`);
+  return problems;
+}
+
 window.doExport = async function() {
+  if (typeof window.JSZip !== 'function' || typeof window.saveAs !== 'function') {
+    alert('Part of this page didn’t load, so it can’t make the zip file. Check your internet connection and reload the page. Your answers are saved: click “Resume editing” after reloading.');
+    return;
+  }
   if (!state.motions.length) {
     alert('No motions were found in these minutes, so there’s nothing to export.');
     return;
@@ -3477,6 +3711,12 @@ window.doExport = async function() {
     alert('None of the motions in these minutes passed, so there’s nothing to add to the register.');
     return;
   }
+  const problems = exportProblems(motions);
+  if (problems.length) {
+    alert(`Fix ${problems.length === 1 ? 'this' : 'these'} before exporting. GitHub won’t publish the meeting otherwise.\n\n${problems.join('\n')}`);
+    goToStep(3);
+    return;
+  }
   // _meeting.js lists the motions exported, so GitHub's check can tell when
   // a file is missing from an upload or left over from an earlier one.
   files['_meeting.js'] = formatExport({
@@ -3485,7 +3725,8 @@ window.doExport = async function() {
     location: state.meeting.location,
     duration: state.meeting.duration,
     minutesUrl: state.meeting.minutesUrl,
-    motions: motions.map(m => String(m.id)),
+    // In number order, whatever order the meeting took them in.
+    motions: motions.map(m => String(m.id)).sort((x, y) => x.localeCompare(y, 'en', { numeric: true })),
   });
   rememberNames(motions.flatMap(m => [m.mover, m.seconder]));
   for (const motionData of motions) files[`${motionData.id}.js`] = formatExport(motionData);
@@ -3529,6 +3770,11 @@ function exportMotions() {
       motionData.bloc = motion.bloc;
     }
     motions.push(motionData);
+  }
+  // A bloc with one motion left in it (the others failed, or were never a
+  // bloc) isn't one. GitHub's check refuses it.
+  for (const m of motions) {
+    if (m.bloc && motions.filter(x => x.bloc === m.bloc).length < 2) delete m.bloc;
   }
   return { motions, skipped };
 }
@@ -3581,7 +3827,8 @@ async function finishExport(files, skipped) {
   const folder = `data/decisions/${year}/${folderName}`;
   document.getElementById('folder-path').textContent = folder + '/';
   document.getElementById('zip-name').textContent = `${folderName}-src-minutes.zip`;
-  document.getElementById('file-count').textContent = Object.keys(files).length;
+  const motionFiles = Object.keys(files).length - 1;
+  document.getElementById('file-count').textContent = `${motionFiles + 1} files: ${motionFiles} motion${motionFiles === 1 ? '' : 's'} and _meeting.js`;
   document.getElementById('upload-link').href = `${REPO_URL}/upload/main/${folder}`;
   document.getElementById('actions-link').href = `${REPO_URL}/actions`;
   document.getElementById('commit-message').textContent = `Add ${state.meeting.name || 'meeting'}`;
@@ -3647,6 +3894,9 @@ function formatValue(val, indent) {
 
   if (Array.isArray(val)) {
     if (val.length === 0) return '[]';
+    // A list of ids stays on one line, like every other field, so GitHub's
+    // editor and its check treat it the same way.
+    if (val.every(v => typeof v === 'string')) return '[' + val.map(v => formatValue(v, 0)).join(', ') + ']';
     const items = val.map(v => padInner + formatValue(v, indent + 1));
     return '[\n' + items.join(',\n') + '\n' + pad + ']';
   }

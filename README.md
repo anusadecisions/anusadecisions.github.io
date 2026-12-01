@@ -95,7 +95,8 @@ removing a motion by hand means deleting its file and taking its id out of
 this list. The site ignores the field, and a meeting without one still loads.
 
 Nothing needs registering — `src/data.js` globs the directory, and meetings sort
-newest-first by folder date.
+newest-first by folder date. Once the folders span more than one year, the
+list puts each year under a heading that folds away.
 
 ## Conventions
 

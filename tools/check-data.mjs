@@ -177,6 +177,8 @@ function diagnose(src) {
       return at(i, `this line should start with a field name in quotes, like "title":. If you pressed Enter inside the text, join the line back on to the one above. To start a new paragraph or point inside the text, type \\n instead of pressing Enter.`);
     }
     const value = t.replace(/^"[A-Za-z]+":\s*/, '').replace(/,$/, '');
+    // Only the page number goes without quotes.
+    if (!value.startsWith('"') && !/^-?\d+$/.test(value)) return at(i, `the text needs a straight " quote in front of it, straight after the colon and the space.`);
     if (value.startsWith('"')) {
       const inner = value.slice(1, value.endsWith('"') ? -1 : undefined);
       const next = (lines[i + 1] || '').trim();

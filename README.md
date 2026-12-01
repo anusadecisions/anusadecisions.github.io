@@ -96,7 +96,8 @@ this list. The site ignores the field, and a meeting without one still loads.
 
 Nothing needs registering — `src/data.js` globs the directory, and meetings sort
 newest-first by folder date. Once the folders span more than one year, the
-list puts each year under a heading that folds away.
+list puts each year under a heading that folds away. Every year but the newest
+starts folded; a search, or opening a motion, unfolds what it needs.
 
 ## Conventions
 

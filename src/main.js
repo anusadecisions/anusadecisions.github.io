@@ -15,7 +15,9 @@ const searchWrap   = searchInput.closest('.search-wrap');
 const skipBack     = document.getElementById('skipBack');
 
 // Years the reader has folded away in the list.
-const foldedYears = new Set();
+// Every year but the newest starts folded, so the list opens on this year's
+// meetings. Opening a motion or searching unfolds what's needed.
+const foldedYears = new Set([...new Set(allGroups().map(g => String(g.meeting).slice(0, 4)))].slice(1));
 
 // ── Navigation state ──────────────────────────────────────────────────────────
 // Stack entries: { type: 'meeting'|'decision', meetingDate, decision? }

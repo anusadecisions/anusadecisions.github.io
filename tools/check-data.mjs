@@ -177,7 +177,7 @@ function diagnose(src) {
       return at(i, `this line should start with a field name in quotes, like "title":. If you pressed Enter inside the text, join the line back on to the one above. To start a new paragraph or point inside the text, type \\n instead of pressing Enter.`);
     }
     const value = t.replace(/^"[A-Za-z]+":\s*/, '').replace(/,$/, '');
-    if (/^"minutesPage":/.test(t) && !/^"?\d+"?$/.test(value)) return at(i, `the page number should be digits only, with no quotes, like "minutesPage": 12,`);
+    if (/^"minutesPage":/.test(t) && !/^(?:\d+|"\d+")$/.test(value)) return at(i, `the page number should be digits only, with no quotes, like "minutesPage": 12,`);
     // Only the page number goes without quotes.
     if (!value.startsWith('"') && !/^-?\d+$/.test(value)) return at(i, `the text needs a straight " quote in front of it, straight after the colon and the space.`);
     if (value.startsWith('"')) {

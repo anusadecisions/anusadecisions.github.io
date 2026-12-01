@@ -1295,10 +1295,17 @@ function parseMotions(pages, log) {
     else if (!match && /^Motion\s*:\s*(.+)/i.test(line.text)) {
       const obMatch = line.text.match(/^Motion\s*:\s*(.+)/i);
       const last = headings[headings.length - 1];
-      // The label has been and gone once the motion has a bare "Motion" marker,
-      // a mover, an outcome, or the agenda has moved to the next item.
-      const insideMotion = last && !lineIndex.slice(last.lineIdx, i).some(l =>
-        /^(?:Mover\s*:|Moved\b[^:]{0,20}:|(?:Motion|Actions?)\s*:?\s*$|Item\s+\d+\b|(?:The\s+)?Motion\s+(?:pass|carri|fail|laps|(?:is\s+)?withdrawn))/i.test(l.text.trim()));
+      // It is the label only while a numbered motion's own text hasn't begun:
+      // no mover yet, no numbered point, no bare "Motion" or "Action" marker
+      // (other than one sitting right above this line), and the agenda hasn't
+      // moved to the next item. After another "Motion: Title" it's a heading.
+      const since = last ? lineIndex.slice(last.lineIdx + 1, i).map(l => l.text.trim()) : [];
+      const begun = since.some((t, k) =>
+        /^(?:Mover\s*:|Moved\b[^:]{0,20}:)/i.test(t)
+        || /^Item\s+\d+\s*[:.–—-]/i.test(t)
+        || /^1\.\s/.test(t)
+        || (/^(?:Motion|Actions?)\s*:?\s*$/i.test(t) && k !== since.length - 1));
+      const insideMotion = last && !last.originalText && !begun;
       if (obMatch && !insideMotion) {
         otherBusinessCounter++;
         const obId = `OB.${otherBusinessCounter}`;
@@ -1459,8 +1466,8 @@ function detectBlocGroupings(pages, log) {
     // A procedural to move motions en bloc that failed makes no bloc.
     // The verdict closes the line, or is the line after it. A motion number
     // mentioned as withdrawn part-way through isn't the procedural's result.
-    const lost = /\b(?:fails?|failed|lost|not\s+carried)\s*\.?\s*$/i;
-    const next = lines.slice(at + 1).find(l => l.trim()) || '';
+    const lost = /\b(?:fails?|failed|lost|not\s+carried)\b|\bwithdrawn\s*\.?\s*$/i;
+    const next = lines.slice(at + 1).find(l => l.trim() && !/^(?:Mover|Seconder)\s*:/i.test(l.trim())) || '';
     if (/\bprocedural\b/i.test(line) && (lost.test(line) || /^(?:procedural\s+(?:motion\s+)?)?(?:fails?|failed|lost)\b/i.test(next.trim()))) continue;
 
     // Extract all motion numbers (like 7.3, 7.4, 7.5) mentioned in this
@@ -1584,12 +1591,14 @@ function parseMotionBlock(lines, fullBlockText, log) {
   // Usually the warning sits between the title and the "Preamble" marker,
   // where it would otherwise be dropped. It may wrap over several lines.
   const headEnd = preambleStart !== -1 ? preambleStart : (motionMarker !== -1 ? motionMarker : 0);
-  // "TW" and "CW" count only in capitals and as words of their own, or "Two
-  // weeks ago…" reads as a warning.
+  // "TW" and "CW" count in any case when a colon or dash follows ("Cw: …"),
+  // and without one only in capitals as a word of their own, or "Two weeks
+  // ago…" reads as a warning.
   const CW_LONG = String.raw`(?:Content|Trigger)\s+Warning\s*[:–—-]?`;
-  const CW_SHORT = String.raw`(?:TW|CW)(?:\s*\/\s*(?:TW|CW))?(?![A-Za-z])\s*[:;–—-]?`;
+  const CW_PAIR = String.raw`(?:TW|CW)(?:\s*\/\s*(?:TW|CW))?`;
   const cwAt = (str, tail, flags) => str.match(new RegExp(String.raw`^\s*${CW_LONG}\s*${tail}`, flags + 'i'))
-    || str.match(new RegExp(String.raw`^\s*${CW_SHORT}\s*${tail}`, flags));
+    || str.match(new RegExp(String.raw`^\s*${CW_PAIR}\s*[:;–—-]\s*${tail}`, flags + 'i'))
+    || str.match(new RegExp(String.raw`^\s*${CW_PAIR}(?![A-Za-z0-9])\s*${tail}`, flags));
   const headCw = cwAt(text.substring(0, headEnd), String.raw`([\s\S]*)$`, 'm');
   if (headCw) contentWarning = headCw[1].replace(/\s+/g, ' ').trim();
   const cwMatch = contentWarning ? null : cwAt(preamble, String.raw`([^\n]*)`, '');
@@ -1667,6 +1676,7 @@ function extractNumberedItems(text) {
   let romanRun = 0;     // roman sub-sub-items seen under the current lettered item
   let fourthRun = 0;    // numbered items seen under the current roman item
   let topNum = 0;       // the number on the last main item
+  let afterSubheading = false;
 
   for (let li = 0; li < lines.length; li++) {
     const line = lines[li];
@@ -1688,11 +1698,12 @@ function extractNumberedItems(text) {
     if (/^(?:Bloc(?:ced)?\b|Blocc?ed\b|Foreshadowed|Procedural|Mover\s*:|Seconder\s*:)/i.test(trimmed)) break;
     // A line that is wholly bold is a subheading ("**Overarching**").
     const isSubheading = /^\*\*[^*]+\*\*$/.test(trimmed);
+    const wasAfterSubheading = afterSubheading;
+    if (!(isSubheading && collecting)) afterSubheading = false;
 
     if (isSubheading && collecting) {
       result.push('', trimmed, '');
-      // The numbers after a subheading are main items again.
-      currentLevel = 0; letterRun = 0; romanRun = 0; fourthRun = 0;
+      afterSubheading = true;
       continue;
     }
     if (!collecting && !/^(?:\d+\.\s|[●•]|[-–]\s)/.test(trimmed)) {
@@ -1704,6 +1715,8 @@ function extractNumberedItems(text) {
     // or a sentence that wrapped so its line starts with a number ("…by the
     // end of / 2027. This will be reviewed.").
     if (/^\d+\.\s/.test(trimmed)) {
+      // A number straight after a subheading is a main item again.
+      if (wasAfterSubheading) { currentLevel = 0; letterRun = 0; romanRun = 0; fourthRun = 0; }
       const n = +trimmed.match(/^\d+/)[0];
       const prevEnded = /[.;:!?]["”’)*]*$/.test(result[result.length - 1] || '');
       const nextMain = !collecting || n === topNum + 1;
@@ -2029,6 +2042,9 @@ function detectOutcome(m, src) {
   for (let i = 0; i < region.length; i++) {
     const l = region[i];
     if (/^(?:amendment|procedural|foreshadowed)/i.test(l.text)) continue;
+    // "Motion 5.2 was withdrawn." under Motion 5.1 is about 5.2.
+    const naming = /^(?:the\s+)?(?:substantive\s+)?(?:blocc?ed\s+)?motions?\s+\d+\.\d+\b/i.test(l.text);
+    if (naming && !(l.text.match(/\d+\.\d+/g) || []).includes(String(m.id))) continue;
     const hit = OUTCOME.find(([re]) => re.test(l.text));
     if (hit && standsAlone(i)) { m.status = hit[1]; m.outcomeLine = l.text; return; }
   }
@@ -2313,13 +2329,11 @@ function findAmendments(m, src) {
     const num = h[3] || h[4] || h[1] || String(heads.length + 1);
     // "Amendment #1" on a line of its own, after that amendment's heading, is
     // the debate coming back to it and not a second amendment.
+    // (Only a number the minutes gave: a heading with none, like "Friendly
+    // amendment to Motion 5.1", is counted as 1 without being called that.)
     const bare = !/\bto\b/i.test(l.text);
-    if (bare && heads.some(x => x.num === num)) return;
-    // Nor is it a heading when it's the tail of a sentence that wrapped:
-    // "…what is listed on the paper as / Amendment 3".
-    const prev = src[i - 1];
-    if (bare && prev && !prev.short && prev.text.length >= 60 && !/[.!?:;]["”’)]*\s*$/.test(prev.text)) return;
-    heads.push({ i, target: h[2] || m.id, num });
+    if (bare && heads.some(x => x.explicit && x.num === num)) return;
+    heads.push({ i, target: h[2] || m.id, num, explicit: !!(h[3] || h[4] || h[1]) });
   });
   if (!heads.length) return [];
 
@@ -2377,18 +2391,19 @@ function findAmendments(m, src) {
     // A speech runs to the end of its paragraph, however many sentences and
     // lines that is: "If this amendment passes we save…" is still the speaker.
     inSpeech = speech || (inSpeech && wrapped && !src[i - 1].short && !src[i].paragraphBreakBefore);
-    // "Amendment passes." is the chair or the minute-taker, wherever it sits:
-    // a short sentence of its own that starts with the amendment.
-    const verdict = p => p.length <= 60 && /^(?:The\s+)?Amendments?\b/i.test(p);
     const parts = t.split(/(?<=[.!?])\s+/);
     parts.forEach((p, k) => {
       if (k === 0 && !speech && wrapped && sentences.length && !/[.!?]$/.test(sentences[sentences.length - 1].text))
         sentences[sentences.length - 1].text += ' ' + p;
-      else sentences.push({ text: p, line: i, speech: inSpeech && !verdict(p) });
+      else sentences.push({ text: p, line: i, speech: inSpeech });
     });
   }
+  // Inside a speech, only a whole sentence that is nothing but the verdict
+  // counts ("Chair: The amendment is put. Amendment passes."). "The amendment
+  // fails to address…" and "Amendment 1 passed last year" are the speaker.
+  const VERDICT = /^(?:The\s+)?Amendments?(?:\s*#?\s*\d+)?\s+(?:is\s+|are\s+|was\s+)?(?:pass(?:es|ed)|carri(?:es|ed)|fail(?:s|ed)|laps(?:es|ed)|withdrawn|defeated)(?:\s+unanimously)?\s*[.!]?$/i;
   for (const { text: t, line: i, speech } of sentences) {
-    if (speech) continue;
+    if (speech && !VERDICT.test(t.trim())) continue;
     const res = amendmentOutcome(t);
     if (!res) continue;
     const named = [...t.matchAll(/amendment\s*#?\s*(\d+)/gi)].map(x => x[1]);

@@ -225,7 +225,7 @@ function _paint(view, focus = false) {
 // For keyboard users: one step back from an opened motion to its row.
 skipBack?.addEventListener('click', (e) => {
   e.preventDefault();
-  (listPanel.querySelector('[aria-current]') || listPanel.querySelector('a, button'))?.focus();
+  (listPanel.querySelector('[aria-current]') || listPanel.querySelector('a, button:not(:disabled)'))?.focus();
 });
 
 // ── List rendering ────────────────────────────────────────────────────────────

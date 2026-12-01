@@ -188,32 +188,35 @@ without a question. These rules came from it; change them with care.
   The search stops at the next "Item N:" or "Meeting closed", so a report
   attached after the last motion can't supply an outcome.
 - **A speech runs to the end of its paragraph.** "If this amendment passes we
-  save…" in the third sentence of a speech is not the amendment's outcome. A
-  short sentence that starts with the amendment ("Amendment passes.") is the
-  verdict wherever it sits.
-- **"TW" and "CW" count only in capitals, as words of their own.** "Two weeks
-  ago…" and "CWA members…" are preamble. "Content warning" may be any case.
+  save…" in the third sentence of a speech is not the amendment's outcome.
+  Inside a speech only a whole sentence that is nothing but the verdict counts
+  ("Amendment passes.").
+- **"TW" and "CW" count in any case with a colon or dash after ("Cw: …"), and
+  without one only in capitals as words of their own.** "Two weeks ago…" and
+  "CWA members…" are preamble. "Content warning" may be any case.
 - **An empty "Mover:" or "Seconder:" stays empty** and is asked about. It
   doesn't take the next line as the name.
 - **A heading is "Motion 5.1" then a colon or a dash** (hyphen, en or em).
   Anything else is caught by the numbering-gap question. "Motion: Title" with
-  no number is an Other Business motion (`OB.1`) only after the motion before
-  it has reached its Mover line; before that it is the label of that motion's
-  text.
+  no number is an Other Business motion (`OB.1`), unless the numbered motion
+  above it hasn't begun its text yet (no numbered point, "Motion" marker,
+  mover or next agenda item), where it is the label of that motion's text.
+- **An outcome that names a motion is that motion's.** "Motion 5.2 was
+  withdrawn." printed under Motion 5.1 says nothing about 5.1.
 - **Only a heading that says "foreshadowed procedural motion" is skipped.**
 - **A failed procedural to move motions en bloc makes no bloc,** and a bloc
   left with one exported motion is dropped at export.
 - **Amendment headings** may be "Amendment to Motion 5.1 #1", "Amendment 1 to
   Motion 5.1", "Friendly amendment to Motion 5.1" or "Amendment #1", with or
-  without a colon. A bare "Amendment #1" is a heading only the first time, and
-  not when it is the tail of a wrapped sentence.
+  without a colon. A bare "Amendment #1" is a heading only the first time the
+  minutes use that number.
 - **"Add … between … and … in point 2"** looks in point 2 only, and a "$" in
   the new words is kept as typed.
 - **Lists nest four deep.** "v." after "iv." and "x." after "ix." are roman
   numerals; "1." under a roman point is a fourth level; a wrapped line that
   happens to start with a number ("2027. This will…") stays in its sentence,
-  but a slip in the numbering (1, 2, 4) is still a list. A subheading takes
-  the numbering back to the top level.
+  but a slip in the numbering (1, 2, 4) is still a list. A number straight
+  after a subheading is a main item.
 - **Export checks what GitHub's check would refuse:** an empty title, text,
   mover or seconder, a missing page number, and a name whose year isn't the
   date's.

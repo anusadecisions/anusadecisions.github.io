@@ -274,20 +274,22 @@ Nobody technical looks after this day to day, so check it at each handover:
 
 The repository belongs to one GitHub user account, `anusadecisions`, which
 each General Secretary hands to the next (the guide covers the handover). It
-is not an organisation, so that account is the only way in. Keep these true:
+is not an organisation, so that account is the only way in, and the password
+changes at every handover.
 
-- The password changes at every handover.
-- The account has a second email address that ANUSA controls, as well as the
-  General Secretary's, so a change to either address can't lock everyone out.
-- If two-factor sign-in is on, the recovery codes are kept where ANUSA staff
-  can reach them, not only with the General Secretary of the day.
-- A second person or role ANUSA trusts is a collaborator with admin rights on
-  the repository.
+How far to guard against losing that one way in is each General Secretary's
+call. The options, from least to most work:
 
-Moving the repository to a GitHub organisation would remove the single point
-of failure. A user site's address comes from the account's name, so the
-organisation would need the name `anusadecisions`, or the site's address
-changes.
+- a second email address on the account that ANUSA controls, so a change to
+  the General Secretary's address can't lock everyone out;
+- a second person or role ANUSA trusts as a collaborator with admin rights on
+  the repository;
+- two-factor sign-in, with the recovery codes kept where ANUSA staff can
+  reach them and not only with the General Secretary of the day;
+- moving the repository to a GitHub organisation, which removes the single
+  point of failure. A user site's address comes from the account's name, so
+  the organisation would need the name `anusadecisions`, or the site's
+  address changes.
 
 ## Routing
 

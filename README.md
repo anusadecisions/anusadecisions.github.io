@@ -263,9 +263,31 @@ Nobody technical looks after this day to day, so check it at each handover:
   warning names. Node 24 is supported until April 2028; raise `node-version`
   before then.
 - `npm audit` should report 0 vulnerabilities. The lockfile pins everything, so
-  nothing changes until someone runs `npm update`.
+  nothing here changes until someone runs `npm update`, but a new advisory can
+  still appear against a pinned version. `npm audit --omit=dev` shows whether
+  it reaches the published site: only `marked` does. The rest (Vite, jsdom,
+  pdf.js) builds or tests the site and is never served.
 - A re-run of an old Actions run redeploys that old commit. To publish the
   current files again, use **Run workflow** on the Build & Deploy page.
+
+### The account
+
+The repository belongs to one GitHub user account, `anusadecisions`, which
+each General Secretary hands to the next (the guide covers the handover). It
+is not an organisation, so that account is the only way in. Keep these true:
+
+- The password changes at every handover.
+- The account has a second email address that ANUSA controls, as well as the
+  General Secretary's, so a change to either address can't lock everyone out.
+- If two-factor sign-in is on, the recovery codes are kept where ANUSA staff
+  can reach them, not only with the General Secretary of the day.
+- A second person or role ANUSA trusts is a collaborator with admin rights on
+  the repository.
+
+Moving the repository to a GitHub organisation would remove the single point
+of failure. A user site's address comes from the account's name, so the
+organisation would need the name `anusadecisions`, or the site's address
+changes.
 
 ## Routing
 

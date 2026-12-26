@@ -225,20 +225,26 @@ without a question. These rules came from it; change them with care.
 
 ## Known parsing gaps
 
-Found by the independent audits in November and December 2026, and not yet
-fixed:
+Found by the independent audits in November and December 2026, and not fixed:
 
-- **SRC 4 6.9:** a line with no number of its own between two sub-points
-  ("with the purpose of") is joined to the point above it. The published text
-  has it on its own line.
-
-- **SRC 1 7.1:** item 3's quoted policy starts a new paragraph in the PDF, but
-  `extractNumberedItems` joins it to the item with a space.
 - **SRC 1 7.6:** a paragraph break across pages 16–17 is missed. The line ends
   at 87% of the margin and the paragraph test needs a line shorter than 85%.
+  Raising the test to 88% fixes it, but by 90% a false break appears in SRC 3
+  7.4, so any value that fixes this one is fitted to these minutes. Left at
+  85%.
+- **A wrapped line that starts with a small number** ("…for the whole of
+  Semester / 2. Further funding…") becomes a new point. A list with a slip in
+  its numbering (1, 2, 2, 3) looks the same, so neither can be told apart
+  from the text alone.
 
 Both are caught by reading the motion against the minutes before exporting,
 which the guide asks for.
+
+Closed since: SRC 1 7.1 (a policy quoted in a new paragraph inside a point)
+and SRC 4 6.9 (a line of its own between two sub-points, "with the purpose
+of"). A new paragraph inside a point keeps its line break, and so does a line
+that follows a sub-point ending in a semicolon, unless it is a lone "and" or
+"or".
 
 ## Not done
 

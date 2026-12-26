@@ -3,8 +3,10 @@
 //   npm run test:converter -- ~/Downloads/minutes
 //
 // Runs the converter's own script headlessly (jsdom + pdf.js 4.4.168, the
-// version the page loads) on every "ANUSA SRC <n> <year> - Minutes.pdf" in
-// the folder, answers each review question with its suggested choice (a
+// version the page loads) on every PDF in the folder whose name has "SRC",
+// a meeting number and a year ("ANUSA SRC 3 2027 - Minutes.pdf", or the
+// website's "Minutes-ANUSA-SRC-3-2027.pdf"). Other PDFs are listed as skipped.
+// For each one it answers each review question with its suggested choice (a
 // question that needs typing gets its fallback), and compares the export with
 // the matching folder in data/.
 // Meetings with no folder in data/ are converted and their questions listed.
@@ -37,11 +39,13 @@ const script = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1]
   .replace(/^pdfjsLib\.GlobalWorkerOptions\.workerSrc = .*$/m, '');
 
 const FIELDS = ['title', 'contentWarning', 'preamble', 'fullText', 'mover', 'seconder', 'minutesPage', 'status', 'bloc'];
-const files = fs.readdirSync(pdfDir)
-  .map(f => ({ f, m: f.match(/SRC\s*(\d+)\s+(\d{4}).*\.pdf$/i) }))
-  .filter(x => x.m)
-  .sort((a, b) => a.m[2] - b.m[2] || a.m[1] - b.m[1]);
-if (!files.length) { console.error(`No "SRC <n> <year>" PDFs in ${pdfDir}`); process.exit(1); }
+const pdfs = fs.readdirSync(pdfDir).filter(f => /\.pdf$/i.test(f))
+  .map(f => ({ f, m: f.match(/SRC[\s_-]*(\d+)[\s_-]+(20\d{2})(?!\d)/i) }));
+const files = pdfs.filter(x => x.m).sort((a, b) => a.m[2] - b.m[2] || a.m[1] - b.m[1]);
+const skipped = pdfs.filter(x => !x.m).map(x => x.f);
+if (!files.length) { console.error(`No PDFs named like "SRC 3 2027" or "SRC-3-2027" in ${pdfDir}`); process.exit(1); }
+// Say so, or a file that was meant to be tested looks like it passed.
+if (skipped.length) console.log(`Skipped ${skipped.length} PDF${skipped.length === 1 ? '' : 's'} with no "SRC <number> <year>" in the name: ${skipped.join(', ')}`);
 
 let sumSame = 0, sumTotal = 0;
 for (const { f } of files) {

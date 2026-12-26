@@ -1679,11 +1679,16 @@ function extractNumberedItems(text) {
   let fourthRun = 0;    // numbered items seen under the current roman item
   let topNum = 0;       // the number on the last main item
   let afterSubheading = false;
+  let blankBefore = false;
 
   for (let li = 0; li < lines.length; li++) {
     const line = lines[li];
     let trimmed = line.trim();
-    if (!trimmed) { if (!collecting && lead.length && lead[lead.length - 1] !== '') lead.push(''); continue; }
+    if (!trimmed) { blankBefore = true; if (!collecting && lead.length && lead[lead.length - 1] !== '') lead.push(''); continue; }
+    // A new paragraph inside a point (the blank line marks one) keeps its
+    // line break: a policy quoted under "…for the union):", say.
+    const newParagraph = blankBefore;
+    blankBefore = false;
     // pdf.js rarely reports bold, so spot subheadings by shape instead:
     // "Overarching", "Action Points — Critical Incidents Policy" — short, no
     // end punctuation, after a finished item (or at the start) and before "1.".
@@ -1769,7 +1774,12 @@ function extractNumberedItems(text) {
     else if (collecting && !/^(?:Mover|Seconder|Discussion|Motion\s+\d|Action\s*:|Foreshadowed|Amendment)/i.test(trimmed)) {
       // Append to last line as continuation
       if (result.length > 0) {
-        result[result.length - 1] += ' ' + trimmed;
+        // So does a line that follows a finished sub-point ("…to do so;" then
+        // "with the purpose of"): it isn't the end of that point's sentence.
+        const last = result[result.length - 1];
+        // A lone "and" or "or" is the tail of the point above ("…; and").
+        const ownLine = last && (newParagraph || (currentLevel >= 1 && /;$/.test(last) && !/^(?:and|or)\b/i.test(trimmed)));
+        result[result.length - 1] += (ownLine ? '\n' + ' '.repeat(4 * currentLevel) : ' ') + trimmed;
       }
     } else {
       // Stop collecting if we hit something unexpected

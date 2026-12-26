@@ -33,7 +33,7 @@ npm run build    # production build -> dist/
 npm run check    # lint data/ against the conventions below
 ```
 
-Node 22.12+ (CI pins 24). `dist/` is generated and not tracked.
+Node 22.13+ (CI pins 24). `dist/` is generated and not tracked.
 
 ## Layout
 
@@ -188,7 +188,9 @@ It answers each question with its first choice and reports, per meeting, how
 many fields match `data/` exactly, with the differences. Some differences are
 expected: `data/` holds edits the PDF alone doesn't support (link text the PDF
 lacks, full names the minutes never give). Watch the total, and read the diffs.
-`--verbose` lists the questions too.
+`--verbose` lists the questions too. A PDF is tested when its name has "SRC",
+the meeting number and the year, with spaces or hyphens (`ANUSA-SRC-3-2027-Minutes.pdf`);
+any other PDF in the folder is listed as skipped.
 
 ## Verifying
 
